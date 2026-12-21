@@ -494,7 +494,8 @@
              [fmt(q.duplicates_removed), "duplicate play records removed."],
              [fmt(q.history_only), "plays are for tracks no longer in your library. They're kept, with estimated lengths."],
              [fmt(q.short_gap), "plays came so soon after the previous track that listening time was capped."],
-             [fmt(q.longform), "plays were long mixes or sets, kept out of track rankings."]].map(([v, t], i) =>
+             [fmt(q.longform), "plays were long mixes or sets, kept out of track rankings."],
+             ...(q.merged_tracks ? [[fmt(q.merged_tracks), "track versions were merged into another release of the same song."]] : [])].map(([v, t], i) =>
             `<div class="row rise" style="--d:${0.2 + i * 0.1}s"><div class="v num" style="min-width:3.2rem;text-align:left">${v}</div><div class="tx s" style="font-size:.9rem;color:#fff">${t}</div></div>`).join("")}
         </div>
         <p class="sm rise" style="--d:.9s;margin-top:14px">${esc(q.note)}</p>

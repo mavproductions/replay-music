@@ -6,12 +6,13 @@ hard-coded. Sections without enough data are returned as None so the front-end
 can skip them rather than show misleading numbers.
 """
 import math
+import re
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import config
+from . import config, settings
 from .ingest import VARIOUS, norm
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
@@ -36,6 +37,60 @@ def _tz():
         return ZoneInfo(config.TIMEZONE)
     except Exception:  # unknown tz database entry
         return ZoneInfo("UTC")
+
+
+# "Song (feat. X)", "Song [ft. X]" and "Song - feat. X" are the same song as "Song".
+_FEAT_BRACKET = re.compile(r"\s*[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\b[^)\]]*[)\]]", re.I)
+_FEAT_DASH = re.compile(r"\s+[-\u2013\u2014]\s+(?:feat\.?|ft\.?|featuring)\b.*$", re.I)
+
+
+def song_title(title):
+    """A title reduced to what identifies the song: no featured-artist credit, case, accents or punctuation."""
+    return norm(_FEAT_DASH.sub("", _FEAT_BRACKET.sub("", title or "")))
+
+
+def merge_map(tracks, artists, counts, skip_artists=()):
+    """Which tracks are really the same song: {track_key: key of the version to show instead}.
+
+    Two tracks are the same song when their titles match (ignoring any "feat." credit) and one artist credit
+    is the other's lead, so "Fred again.." and "Fred again.., Jamie T" (or "Fred again.. feat. Jamie T") merge
+    but two unrelated artists with a song of the same name do not. `counts` maps a track key to how often it
+    was played; the most-played version is the one kept (the fuller artist credit wins a tie).
+    """
+    groups = defaultdict(list)
+    names = {}
+    for k in counts:
+        t = tracks.get(k)
+        if t is None or t["artist_key"] in skip_artists or t["artist_key"] not in artists:
+            continue
+        title, name = song_title(t["title"]), norm(artists[t["artist_key"]]["name"])
+        if title and name:
+            groups[title].append(k)
+            names[k] = name
+    out = {}
+    for keys in groups.values():
+        if len(keys) < 2:
+            continue
+        parent = {k: k for k in keys}
+
+        def find(k):
+            while parent[k] != k:
+                parent[k] = parent[parent[k]]
+                k = parent[k]
+            return k
+
+        for i, a in enumerate(keys):
+            for b in keys[i + 1:]:
+                x, y = names[a], names[b]
+                if x == y or y.startswith(x + " ") or x.startswith(y + " "):
+                    parent[find(a)] = find(b)
+        clusters = defaultdict(list)
+        for k in keys:
+            clusters[find(k)].append(k)
+        for members in clusters.values():
+            keep = max(members, key=lambda k: (counts[k], len(names[k]), k))
+            out.update({k: keep for k in members if k != keep})
+    return out
 
 
 def available_years(conn):
@@ -79,6 +134,9 @@ def build_report(conn, year, account_id):
     last_play = local[-1]
     partial = now < end  # the current year is always "to date"
     first_history_ts = rows[0]["ts"]
+    # Optional: count several releases of one song as a single track (Settings > Merge duplicate tracks).
+    canon = (merge_map(tracks, artists, Counter(r["track_key"] for r in rows), va_keys)
+             if settings.load()["merge_tracks"] else {})
 
     def tname(k):
         return tracks[k]["title"] if k in tracks else "Unknown Track"
@@ -118,6 +176,7 @@ def build_report(conn, year, account_id):
 
     for r, dt in zip(ev, local):
         a, b, t = r["artist_key"], r["album_key"], r["track_key"]
+        ct = canon.get(t, t)  # the track this play counts towards when releases are merged
         listened = r["listened_ms"] or 0
         total_ms += listened
         flags = r["flags"] or ""
@@ -138,8 +197,8 @@ def build_report(conn, year, account_id):
         plays_by_album[b] += 1
         ms_by_album[b] += listened
         if not is_long:
-            plays_by_track[t] += 1
-            month_track[dt.month - 1][t] += 1
+            plays_by_track[ct] += 1
+            month_track[dt.month - 1][ct] += 1
         month_p[dt.month - 1] += 1
         month_ms[dt.month - 1] += listened
         dow_p[dt.weekday()] += 1
@@ -154,7 +213,7 @@ def build_report(conn, year, account_id):
             artist_tracks[a].add(t)
             artist_day[a][dt.date()] += 1
             month_artist[dt.month - 1][a] += 1
-        track_days[t].add(dt.date())
+        track_days[ct].add(dt.date())
         album_tracks[b].add(t)
 
         # genres: artist genres first (richest), then album, then track tag
@@ -173,7 +232,7 @@ def build_report(conn, year, account_id):
             decade_covered += 1
 
     n = len(ev)
-    unique_tracks = len(set(r["track_key"] for r in ev))
+    unique_tracks = len(set(canon.get(r["track_key"], r["track_key"]) for r in ev))
     unique_artists = len(plays_by_artist)
     if not plays_by_artist:
         return None
@@ -291,7 +350,7 @@ def build_report(conn, year, account_id):
         hist_artist_last[a] = r["ts"]
         hist_artist_first.setdefault(a, r["ts"])
         hist_artist_n[a] += 1
-        hist_tracks.add(r["track_key"])
+        hist_tracks.add(canon.get(r["track_key"], r["track_key"]))
         hist_albums.add(r["album_key"])
     has_history = bool(history)
     history_start = datetime.fromtimestamp(first_history_ts, tz).date()
@@ -498,6 +557,7 @@ def build_report(conn, year, account_id):
         "plays": n, "duplicates_removed": dups_removed, "history_only": unmatched,
         "estimated_durations": estimated, "short_gap": short_gap,
         "longform": len(longform_events),
+        "merged_tracks": len({r["track_key"] for r in ev if r["track_key"] in canon}),
         "note": ("Plex records a play when a track is (nearly) finished, so partial plays can't be "
                  "identified directly. Listening time is capped when plays are closer together than the "
                  "track length."),

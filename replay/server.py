@@ -250,6 +250,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/setup/credit":
                 self._require_admin()
                 return self._credit_setting(self._body())
+            if path == "/api/setup/merge":
+                self._require_admin()
+                return self._merge_setting(self._body())
             if path == "/api/setup/pin":
                 self._require_admin()
                 return self._pin_create("setup")
@@ -400,6 +403,17 @@ class Handler(BaseHTTPRequestHandler):
         # The next sync notices the change and rebuilds every recap, even if one is already running.
         started = sync.start()
         self._json({"credit_mode": mode, "started": started})
+
+    def _merge_setting(self, body):
+        """Turn merging of duplicate releases of a song on or off, then rebuild the recaps."""
+        if config.MERGE_TRACKS is not None:
+            raise ApiError(400, "This is set by an environment variable (REPLAY_MERGE_TRACKS).")
+        value = body.get("merge_tracks")
+        if not isinstance(value, bool):
+            raise ApiError(400, "merge_tracks must be true or false")
+        settings.save(merge_tracks=value)
+        started = sync.start()  # the sync notices the change and rebuilds every recap
+        self._json({"merge_tracks": value, "started": started})
 
     def _test_connection(self, body):
         server = self._server_from_body(body)

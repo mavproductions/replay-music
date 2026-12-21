@@ -75,6 +75,18 @@ def _credit_mode():
 # Who plays on compilations and DJ mixes are credited to: the album's artist, each track's own artist, or
 # automatic (a mix listened to through counts for the album's artist, picked tracks for their own artists).
 CREDIT_MODE = _credit_mode()
+
+
+def _merge_tracks():
+    """True/False from REPLAY_MERGE_TRACKS, or None to use the Settings screen."""
+    v = (os.environ.get("REPLAY_MERGE_TRACKS") or "").strip().lower()
+    if not v:
+        return None
+    return v in ("1", "true", "yes", "on")
+
+
+# Count different releases of the same song (a single and its album version, "feat." credits) as one track.
+MERGE_TRACKS = _merge_tracks()
 # Automatic mode: a run of plays from one album counts as "listened through" when it covers at least this share
 # of the album's tracks (and, for long albums, at least 5 of them).
 LISTEN_THROUGH_SHARE = 0.6

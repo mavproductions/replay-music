@@ -548,6 +548,16 @@ class FlexibleAccessTests(SignInBase):
         # the owner is never limited
         self.assertEqual(http_call(self.base, "/api/report?year=2026&account=2", jar=owner)[0], 200)
 
+    def test_merge_setting_endpoint(self):
+        owner = self._owner_and_enable()
+        self.assertFalse(http_call(self.base, "/api/setup", jar=owner)[1]["merge_tracks"])
+        self.assertEqual(http_call(self.base, "/api/setup/merge", {"merge_tracks": "yes"}, jar=owner)[0], 400)
+        code, res = http_call(self.base, "/api/setup/merge", {"merge_tracks": True}, jar=owner)
+        self.assertEqual(code, 200)
+        self.assertTrue(res["merge_tracks"])
+        self.assertTrue(settings.load()["merge_tracks"])
+        self.assertTrue(http_call(self.base, "/api/setup", jar=owner)[1]["merge_tracks"])
+
     def test_invite_year_validation(self):
         owner = self._owner_and_enable()
         self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": 1999}, jar=owner)[0], 400)

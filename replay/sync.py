@@ -76,12 +76,27 @@ def run_sync(full=False, rebuild=False):
     summary["ingest"] = ingest.ingest(rebuild=rebuild)
     # Who plays are credited to (the credit setting), or the names and details of played music, changing affects
     # every year's recap, not just years with new plays.
-    everything = rebuild or summary["ingest"]["attribution_changed"] or summary["ingest"]["metadata_changed"]
+    # Merging duplicate tracks also changes every year's figures, so a change to that setting rebuilds them too.
+    merge_flag = "1" if s["merge_tracks"] else "0"
+    conn = store.connect()
+    try:
+        merge_changed = store.get_meta(conn, "merge_tracks_built", "0") != merge_flag
+    finally:
+        conn.close()
+    everything = (rebuild or summary["ingest"]["attribution_changed"] or summary["ingest"]["metadata_changed"]
+                  or merge_changed)
     years = None if everything else set(summary["ingest"]["years_touched"])
     if everything or years:
         at("recaps", 0, "Building your recaps")
         summary["reports"] = len(regenerate_reports(
             years, lambda done, total: at("recaps", done / total if total else 1, "Building your recaps", done, total)))
+        if everything:
+            conn = store.connect()
+            try:
+                with conn:
+                    store.set_meta(conn, "merge_tracks_built", merge_flag)
+            finally:
+                conn.close()
     return summary
 
 

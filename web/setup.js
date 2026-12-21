@@ -227,6 +227,11 @@
         ${CREDIT.map(([v, label]) => `<button data-credit="${v}" class="${v === s.credit_mode ? "on" : ""}" ${s.credit_locked_by_env ? "disabled" : ""}>${label}</button>`).join("")}</div>
       <p class="sm" style="margin-top:8px">${esc((CREDIT.find((c) => c[0] === s.credit_mode) || CREDIT[0])[2])}${s.credit_locked_by_env ? " (Set by an environment variable.)" : " Changing this rebuilds your recaps."}</p>
 
+      <p class="kicker" style="margin-top:1.6rem">Merge duplicate tracks</p>
+      <div class="acct" id="merge" role="group" aria-label="Merge duplicate tracks">
+        ${[[false, "Off"], [true, "On"]].map(([v, label]) => `<button data-merge="${v}" class="${v === !!s.merge_tracks ? "on" : ""}" ${s.merge_locked_by_env ? "disabled" : ""}>${label}</button>`).join("")}</div>
+      <p class="sm" style="margin-top:8px">Count one song as a single track when it appears twice with the same title and the same lead artist, such as a single and its album version, or "Artist" and "Artist, Guest". Plays are added together, and the most-played version is the one shown.${s.merge_locked_by_env ? " (Set by an environment variable.)" : " Changing this rebuilds your recaps."}</p>
+
       ${accounts.length ? `<p class="kicker" style="margin-top:1.6rem">Personal links</p>
       <p class="sm">For people without a Plex login of their own, like Plex Home profiles. Each link opens one account's recap on that device, for every year or just the one you pick. Revoke it any time.</p>
       <div class="list" id="invites" style="margin-top:.8rem">${invites.map((i) => `<div class="row"><div class="tx"><div class="t trunc">${esc(i.label)}</div><div class="s">${esc(i.account_name)}${i.year ? " · " + i.year + " only" : ""}${i.last_used ? " · used " + new Date(i.last_used * 1000).toLocaleDateString("en-GB") : " · not used yet"}</div></div><button class="chip" data-revoke="${i.id}">Revoke</button></div>`).join("") || `<div class="sm">No links yet.</div>`}</div>
@@ -257,6 +262,12 @@
       const want = b.dataset.credit;
       if (want === s.credit_mode) return;
       try { await ctx.api("/api/setup/credit", { method: "POST", body: JSON.stringify({ credit_mode: want }) }); progress(root, ctx); }
+      catch (e) { msg(e.message); }
+    }));
+    root.querySelectorAll("#merge button").forEach((b) => (b.onclick = async () => {
+      const want = b.dataset.merge === "true";
+      if (want === !!s.merge_tracks) return;
+      try { await ctx.api("/api/setup/merge", { method: "POST", body: JSON.stringify({ merge_tracks: want }) }); progress(root, ctx); }
       catch (e) { msg(e.message); }
     }));
     const cl = root.querySelector("#claim");

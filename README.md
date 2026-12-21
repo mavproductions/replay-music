@@ -121,6 +121,7 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
 | `LONGFORM_MINUTES` | `20` | Tracks at least this long count as mixes/sets and are kept out of track rankings. |
 | `SESSION_GAP_MINUTES` | `30` | Quiet time that starts a new listening session. |
 | `REPLAY_VARIOUS_ALIASES` | not set | Extra comma-separated names to treat as "Various Artists". |
+| `REPLAY_MERGE_TRACKS` | not set | `true` counts different releases of one song (a single and its album version, "Artist" and "Artist, Guest") as a single track. Unset = use the Settings screen (off by default). |
 | `REPLAY_CREDIT_TRACK_ARTISTS` | not set | Who compilation and DJ-mix plays are credited to: `false` = the album's artist, `true` = each track's own artist, `auto` = the album's artist when you listen through, track artists when you pick tracks. Unset = use the Settings screen. |
 | `PUID` / `PGID` | `1000` | User/group that owns `./data`. |
 

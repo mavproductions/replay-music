@@ -42,6 +42,7 @@ def load():
         "access_mode": s.get("access_mode") or ("signin" if s.get("require_signin") else "auto"),
         "owner_verified": bool(s.get("owner_verified", False)),
         "credit_mode": config.CREDIT_MODE or _saved_credit_mode(s),
+        "merge_tracks": config.MERGE_TRACKS if config.MERGE_TRACKS is not None else bool(s.get("merge_tracks", False)),
     }
     if not out["source"]:
         if out["plex_url"] and out["plex_token"]:
@@ -92,6 +93,8 @@ def public():
         "insecure_tls": s["insecure_tls"],
         "credit_mode": s["credit_mode"],
         "credit_locked_by_env": config.CREDIT_MODE is not None,
+        "merge_tracks": s["merge_tracks"],
+        "merge_locked_by_env": config.MERGE_TRACKS is not None,
         "account_id": s["account_id"],
         "from_environment": bool(config.PLEX_URL and config.PLEX_TOKEN),
         "signin_available": s["source"] == "api",
