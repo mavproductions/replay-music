@@ -3,6 +3,10 @@
   "use strict";
 
   const app = document.getElementById("app");
+  // Set by data.js in an exported website: the recap is embedded, so there is no server, sign-in or other year.
+  const STATIC = window.REPLAY_STATIC || null;
+  // In an exported website the artwork is embedded in data.js rather than served from /art.
+  if (STATIC) window.ReplayArtUrl = (kind, key, w) => STATIC.art[`${kind}:${key}:${w}`] || "";
   // Hide artwork that fails to load so the letter tile shows through (no inline handlers: the CSP forbids them).
   app.addEventListener("error", (e) => { if (e.target && e.target.tagName === "IMG") e.target.remove(); }, true);
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -40,10 +44,11 @@
   const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
   const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
+  window.ReplayArtUrl = window.ReplayArtUrl || ((kind, key, w) => `/art/${kind}/${encodeURIComponent(key)}?w=${w}`);
   function art(kind, key, name, cls = "") {
     const initial = esc((name || "?").trim().charAt(0).toUpperCase());
     const w = /hero-art/.test(cls) ? 480 : 160;
-    const src = key ? `/art/${kind}/${encodeURIComponent(key)}?w=${w}` : "";
+    const src = key ? window.ReplayArtUrl(kind, key, w) : "";
     return `<div class="art ${cls}" style="--h:${hash(name || key || "x") % 360}"><span>${initial}</span>${src ? `<img loading="lazy" decoding="async" alt="" src="${src}">` : ""}</div>`;
   }
   const artistArt = (e, cls) => art("artist", e.key ?? e.artist_key, e.name, cls);
@@ -471,7 +476,7 @@
         <div class="acts" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
           <button class="btn" data-act="share">Share my year</button>
           <button class="btn alt" data-act="replay">↺ Replay</button>
-          <button class="btn alt" data-act="menu">Choose another year</button>
+          <button class="btn alt" data-act="menu">${STATIC ? "Menu" : "Choose another year"}</button>
           <button class="btn alt" data-act="notes">Behind the numbers</button></div>`,
     });
 
@@ -493,8 +498,8 @@
             `<div class="row rise" style="--d:${0.2 + i * 0.1}s"><div class="v num" style="min-width:3.2rem;text-align:left">${v}</div><div class="tx s" style="font-size:.9rem;color:#fff">${t}</div></div>`).join("")}
         </div>
         <p class="sm rise" style="--d:.9s;margin-top:14px">${esc(q.note)}</p>
-        <p class="sm" style="margin-top:6px">Report generated ${new Date(r.meta.generated_at * 1000).toLocaleString("en-GB")}. Account: ${esc(r.meta.account.name)}.</p>
-        <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn alt" data-act="regen">Regenerate this recap</button><button class="btn" data-act="replay">↺ Replay</button></div>`,
+        <p class="sm" style="margin-top:6px">Report generated ${new Date(r.meta.generated_at * 1000).toLocaleString("en-GB")}.${r.meta.account && r.meta.account.name ? ` Account: ${esc(r.meta.account.name)}.` : ""}</p>
+        <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">${STATIC ? "" : `<button class="btn alt" data-act="regen">Regenerate this recap</button>`}<button class="btn" data-act="replay">↺ Replay</button></div>`,
     };
   }
 
@@ -659,9 +664,10 @@
     else if (act === "replay") { closeDrawer(); go(0); }
     else if (act === "close") closeDrawer();
     else if (act === "jump") { closeDrawer(); go(parseInt(t.dataset.i, 10)); }
-    else if (act === "years") { closeDrawer(); stopTimer(); showLanding(); }
+    else if (act === "years") { closeDrawer(); stopTimer(); if (STATIC) location.reload(); else showLanding(); }
     else if (act === "notes") { closeDrawer(); openNotes(); }
     else if (act === "share") { closeDrawer(); openShare(); }
+    else if (act === "export") { closeDrawer(); openExport(); }
     else if (act === "lite") { setLite(!isLite(), true); t.textContent = liteLabel(); }
     else if (act === "regen") { t.textContent = "Regenerating…"; await regenerate(); }
   });
@@ -670,6 +676,39 @@
     state.paused = !state.paused;
     updatePauseIcon();
     if (state.paused) stopTimer(); else resumeTimer();
+  }
+
+  /* ---------------- export as a website ---------------- */
+  function openExport() {
+    closeDrawer(); stopTimer();
+    const name = (state.report.meta.account && state.report.meta.account.name) || "";
+    const d = document.createElement("div");
+    d.className = "drawer";
+    d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Export as a website");
+    d.innerHTML = `<h3>Export ${state.year} as a website</h3>
+      <p class="sub">Downloads a small .zip containing this recap as a website that needs no server. Unzip it, upload the files to GitHub and deploy them on Vercel. Steps are in the zip.</p>
+      <p class="sm">Anyone with the web address can see everything in this recap, including your top artists, tracks and listening habits.</p>
+      <div class="form"><label class="chk"><input type="checkbox" data-export="name"> Show my account name${name ? ` (${esc(name)})` : ""} on the page</label></div>
+      <div class="acts"><button class="btn" data-export="go">Download .zip</button><button class="btn alt" data-act="close">Close</button></div>
+      <p class="sm" data-export="note" aria-live="polite" style="margin-top:10px"></p>`;
+    app.appendChild(d);
+    const go = d.querySelector('[data-export="go"]'), note = d.querySelector('[data-export="note"]');
+    go.focus();
+    go.addEventListener("click", async () => {
+      go.disabled = true; note.textContent = "Gathering artwork…";
+      try {
+        const out = await ReplayExport.build({
+          report: state.report, slides: state.slides, includeName: d.querySelector('[data-export="name"]').checked,
+          onProgress: (done, total) => { note.textContent = `Gathering artwork… ${done} of ${total}`; },
+        });
+        const url = URL.createObjectURL(out.blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = out.filename; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        note.textContent = `Done: ${out.filename} is in your downloads (${out.files.length} files)${out.art.missing ? `. ${out.art.missing} ${out.art.missing === 1 ? "image wasn't" : "images weren't"} available and will show as letter tiles, as they do here` : ""}. Unzip it and open READ-ME-FIRST.txt.`;
+      } catch (err) { note.textContent = `Sorry, the export failed: ${err.message}`; }
+      go.disabled = false;
+    });
   }
 
   /* ---------------- menu ---------------- */
@@ -726,7 +765,7 @@
     d.className = "drawer";
     d.innerHTML = `<h3>${state.year} RePlay</h3><p class="sm">${esc(state.report.meta.label)}</p>
       <div role="list" style="margin-top:1rem">${sections.map((s) => `<button class="item ${s.name === cur ? "cur" : ""}" data-act="jump" data-i="${s.i}"><span>${esc(s.name)}</span><small>${s.i + 1}</small></button>`).join("")}</div>
-      <div class="acts"><button class="btn" data-act="replay">↺ Replay</button><button class="btn alt" data-act="share">Share my year</button><button class="btn alt" data-act="notes">Behind the numbers</button><button class="btn alt" data-act="years">Years &amp; accounts</button><button class="btn alt" data-act="lite" aria-live="polite">${liteLabel()}</button><button class="btn alt" data-act="close">Close</button></div>`;
+      <div class="acts"><button class="btn" data-act="replay">↺ Replay</button><button class="btn alt" data-act="share">Share my year</button><button class="btn alt" data-act="notes">Behind the numbers</button>${STATIC ? "" : `<button class="btn alt" data-act="years">Years &amp; accounts</button>`}${!STATIC && window.ReplayExport ? `<button class="btn alt" data-act="export">Export as website</button>` : ""}<button class="btn alt" data-act="lite" aria-live="polite">${liteLabel()}</button><button class="btn alt" data-act="close">Close</button></div>`;
     app.appendChild(d);
     d.querySelector(".btn").focus();
   }
@@ -833,6 +872,10 @@
   }
 
   async function boot() {
+    if (STATIC) {  // exported website: open the embedded recap straight away
+      const h = location.hash.match(/^#\d{4}\/([\w-]+)/);
+      return startStory(STATIC.year, STATIC.account, h ? h[1] : null, STATIC.report);
+    }
     const m = location.hash.match(/^#(\d{4})(?:\/([\w-]+))?/);
     if (m) {
       try {

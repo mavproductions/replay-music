@@ -9,7 +9,11 @@
   const hours = (ms) => { const h = ms / 3600000; return h >= 100 ? fmt(h) : String(Math.round(h * 10) / 10); };
   const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
+  // Where artwork comes from. An exported website replaces this to read images embedded in its data file.
+  window.ReplayArtUrl = window.ReplayArtUrl || ((kind, key, w) => `/art/${kind}/${encodeURIComponent(key)}?w=${w}`);
+
   function loadImage(src) {
+    if (!src) return Promise.resolve(null);
     return new Promise((resolve) => {
       const img = new Image();
       const timer = setTimeout(() => resolve(null), 8000);
@@ -73,8 +77,8 @@
 
     // Fetch all artwork up front, in parallel.
     const [artistImgs, trackImgs] = await Promise.all([
-      Promise.all(artists.map((a) => (a.key ? loadImage(`/art/artist/${encodeURIComponent(a.key)}?w=160`) : null))),
-      Promise.all(tracks.map((t) => (t.album_key ? loadImage(`/art/album/${encodeURIComponent(t.album_key)}?w=160`) : null))),
+      Promise.all(artists.map((a) => (a.key ? loadImage(window.ReplayArtUrl("artist", a.key, 160)) : null))),
+      Promise.all(tracks.map((t) => (t.album_key ? loadImage(window.ReplayArtUrl("album", t.album_key, 160)) : null))),
     ]);
 
     const canvas = document.createElement("canvas");
