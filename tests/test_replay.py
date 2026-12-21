@@ -495,6 +495,61 @@ class FlexibleAccessTests(SignInBase):
         self.assertEqual(http_call(self.base, "/api/years", jar=jar)[0], 401)
         self.assertEqual(http_call(self.base, inv["path"])[0], 404)           # link no longer works
 
+    def _add_prior_year_plays(self, account, year=2025):
+        """Copy the account's plays into an earlier year so there is more than one year to limit to."""
+        import sqlite3
+        c = sqlite3.connect(config.APP_DB)
+        with c:
+            c.execute("INSERT INTO events(view_id, account_id, ts, track_key, album_key, artist_key, match, duration_ms, "
+                      "duration_src, listened_ms, gap_s, flags, dup) "
+                      "SELECT view_id + 1000000, account_id, ts - 365*86400, track_key, album_key, artist_key, match, "
+                      "duration_ms, duration_src, listened_ms, gap_s, flags, 0 FROM events WHERE account_id=? AND dup=0",
+                      (account,))
+        c.close()
+        access._cache.clear()
+
+    def _open_link(self, path):
+        opener = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,), {
+            "redirect_request": lambda *a, **k: None}))
+        try:
+            opener.open(urllib.request.Request(self.base + path), timeout=10)
+        except urllib.error.HTTPError as e:
+            return {"replay_session": e.headers["Set-Cookie"].split("=", 1)[1].split(";")[0]}
+        return {}
+
+    def test_invite_link_can_be_limited_to_one_year(self):
+        owner = self._owner_and_enable()
+        self._add_prior_year_plays(2)
+        # a link for 2025 only
+        code, inv = http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": 2025}, jar=owner)
+        self.assertEqual(code, 200)
+        jar = self._open_link(inv["path"])
+        code, years = http_call(self.base, "/api/years", jar=jar)
+        self.assertEqual([a["id"] for a in years["accounts"]], [2])
+        self.assertEqual([y["year"] for y in years["accounts"][0]["years"]], [2025])  # 2026 is hidden
+        self.assertEqual(http_call(self.base, "/api/report?year=2025&account=2", jar=jar)[0], 200)
+        code, res = http_call(self.base, "/api/report?year=2026&account=2", jar=jar)  # URL tampering
+        self.assertEqual(code, 403)
+        self.assertIn("2025", res["error"])
+        self.assertEqual(http_call(self.base, "/api/report?year=2025&account=1", jar=jar)[0], 403)  # still one account
+        self.assertEqual(http_call(self.base, "/api/regenerate?year=2025&account=2", {}, jar=jar)[0], 403)
+        # listed for the owner with its year
+        listing = http_call(self.base, "/api/auth/invites", jar=owner)[1]["invites"]
+        self.assertEqual(listing[0]["year"], 2025)
+        # a link with no year still opens every year
+        _, inv_all = http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": None}, jar=owner)
+        jar_all = self._open_link(inv_all["path"])
+        years_all = http_call(self.base, "/api/years", jar=jar_all)[1]["accounts"][0]["years"]
+        self.assertEqual({y["year"] for y in years_all}, {2025, 2026})
+        self.assertEqual(http_call(self.base, "/api/report?year=2026&account=2", jar=jar_all)[0], 200)
+        # the owner is never limited
+        self.assertEqual(http_call(self.base, "/api/report?year=2026&account=2", jar=owner)[0], 200)
+
+    def test_invite_year_validation(self):
+        owner = self._owner_and_enable()
+        self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": 1999}, jar=owner)[0], 400)
+        self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": "abc"}, jar=owner)[0], 400)
+
     def test_invalid_invite_and_validation(self):
         owner = self._owner_and_enable()
         self.assertEqual(http_call(self.base, "/join/not-a-real-token")[0], 404)

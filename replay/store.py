@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS sessions(
   created INT NOT NULL, expires INT NOT NULL, invite_id INT);
 CREATE TABLE IF NOT EXISTS invites(
   id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL, account_id INT NOT NULL,
-  label TEXT, created INT NOT NULL, last_used INT, revoked INT NOT NULL DEFAULT 0);
+  label TEXT, created INT NOT NULL, last_used INT, revoked INT NOT NULL DEFAULT 0,
+  year INT);  -- NULL = every year; otherwise the link only opens that year
 CREATE TABLE IF NOT EXISTS reports(
   year INT NOT NULL, account_id INT NOT NULL, generated_at INT NOT NULL,
   partial INT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(year, account_id));
@@ -46,6 +47,8 @@ def connect(path=None):
     conn.executescript(SCHEMA)
     if "invite_id" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
         conn.execute("ALTER TABLE sessions ADD COLUMN invite_id INT")  # databases created before invites
+    if "year" not in {r[1] for r in conn.execute("PRAGMA table_info(invites)")}:
+        conn.execute("ALTER TABLE invites ADD COLUMN year INT")  # databases created before year-limited links
     return conn
 
 

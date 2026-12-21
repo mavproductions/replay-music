@@ -91,12 +91,14 @@ class Handler(BaseHTTPRequestHandler):
             digest = hashlib.sha256(raw.value.encode()).hexdigest()
             conn = store.connect()
             try:
-                row = conn.execute("SELECT plex_user_id, name, is_admin FROM sessions WHERE token_hash=? AND expires>?",
+                row = conn.execute("SELECT s.plex_user_id, s.name, s.is_admin, i.year AS invite_year FROM sessions s "
+                                   "LEFT JOIN invites i ON i.id = s.invite_id WHERE s.token_hash=? AND s.expires>?",
                                    (digest, int(time.time()))).fetchone()
             finally:
                 conn.close()
             if row:
-                self._viewer_value = {"user_id": row["plex_user_id"], "name": row["name"], "is_admin": bool(row["is_admin"])}
+                self._viewer_value = {"user_id": row["plex_user_id"], "name": row["name"], "is_admin": bool(row["is_admin"]),
+                                      "year": row["invite_year"]}
         return self._viewer_value
 
     def _cookie_flags(self):
@@ -189,6 +191,15 @@ class Handler(BaseHTTPRequestHandler):
         if v["is_admin"] or self._password_ok():
             return accounts
         return [a for a in accounts if a["id"] == v["user_id"]]
+
+    def _year_limit(self):
+        """The one year this viewer may open (from a year-limited personal link), or None for no limit."""
+        if not access.signin_required() or self._password_ok():
+            return None
+        v = self._viewer()
+        if not v or v["is_admin"]:
+            return None
+        return v.get("year")
 
     # ---- routing ----
     def do_HEAD(self):
@@ -295,6 +306,11 @@ class Handler(BaseHTTPRequestHandler):
                     "years": [{"year": y, "plays": c} for y, c in sorted(counter.items(), reverse=True)],
                 })
             accounts = self._allowed_accounts(accounts)
+            limit = self._year_limit()
+            if limit is not None:
+                for a in accounts:
+                    a["years"] = [y for y in a["years"] if y["year"] == limit]
+                    a["plays"] = sum(y["plays"] for y in a["years"])
             self._json({
                 "accounts": accounts,
                 "default_account": self._default_account(accounts),
@@ -314,6 +330,9 @@ class Handler(BaseHTTPRequestHandler):
         if access.signin_required():
             if not self._allowed_accounts([{"id": account}]):
                 raise ApiError(403, "You can only see your own recap.")
+            limit = self._year_limit()
+            if limit is not None and year != limit:
+                raise ApiError(403, f"This link only opens {limit}.")
         conn = store.connect()
         try:
             text = analytics.get_or_build(conn, year, account, regenerate=regenerate)
@@ -505,7 +524,7 @@ class Handler(BaseHTTPRequestHandler):
         conn = store.connect()
         try:
             names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM accounts")}
-            rows = conn.execute("SELECT id, account_id, label, created, last_used FROM invites WHERE revoked=0 "
+            rows = conn.execute("SELECT id, account_id, label, created, last_used, year FROM invites WHERE revoked=0 "
                                 "ORDER BY id DESC").fetchall()
         finally:
             conn.close()
@@ -519,16 +538,26 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             raise ApiError(400, "Choose which Plex account this link opens.")
         label = str(body.get("label") or "").strip()[:60]
+        year = body.get("year")
+        if year in (None, "", 0):
+            year = None  # no limit: the link opens every year
+        else:
+            try:
+                year = int(year)
+            except (TypeError, ValueError):
+                raise ApiError(400, "Year must be a number, or left empty for all years.")
         conn = store.connect()
         try:
             row = conn.execute("SELECT name FROM accounts WHERE id=?", (account,)).fetchone()
             if not row:
                 raise ApiError(400, "That Plex account isn't known to this server.")
+            if year is not None and year not in analytics.available_years(conn).get(account, {}):
+                raise ApiError(400, f"There are no plays for that account in {year}.")
             token = secrets.token_urlsafe(24)
             with conn:
-                cur = conn.execute("INSERT INTO invites(token_hash, account_id, label, created) VALUES (?,?,?,?)",
+                cur = conn.execute("INSERT INTO invites(token_hash, account_id, label, created, year) VALUES (?,?,?,?,?)",
                                    (hashlib.sha256(token.encode()).hexdigest(), account,
-                                    label or _label(account, row["name"]), int(time.time())))
+                                    label or _label(account, row["name"]), int(time.time()), year))
         finally:
             conn.close()
         # The link is shown once: only its hash is stored.

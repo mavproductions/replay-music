@@ -77,7 +77,7 @@ If several people listen on your server, RePlay can give each of them a private 
 3. People who can't open a pop-up (phones, TVs, kiosks) choose **Use a link code instead** and enter a short code at plex.tv/link.
 
 ### People without a Plex login (Plex Home profiles, kids, guests)
-In **Settings → Personal links** the owner can create a private link for any account. Opening it signs that device in as that account only. Links are shown once, stored only as a hash, and can be revoked at any time, which signs those devices out immediately. Treat a link like a password.
+In **Settings → Personal links** the owner can create a private link for any account. Opening it signs that device in as that account only. You can also limit a link to a single year (for example, share just 2025): the other years are hidden and the server refuses them, even if someone edits the address. Leave the year on "All years" for the usual behaviour. Year limits apply when sign-in is on (automatic or always), the same as the account limit. Links are shown once, stored only as a hash, and can be revoked at any time, which signs those devices out immediately. Treat a link like a password.
 
 ### Choosing how it behaves
 **Settings → Who can see recaps**:

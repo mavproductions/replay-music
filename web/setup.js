@@ -228,9 +228,10 @@
       <p class="sm" style="margin-top:8px">${esc((CREDIT.find((c) => c[0] === s.credit_mode) || CREDIT[0])[2])}${s.credit_locked_by_env ? " (Set by an environment variable.)" : " Changing this rebuilds your recaps."}</p>
 
       ${accounts.length ? `<p class="kicker" style="margin-top:1.6rem">Personal links</p>
-      <p class="sm">For people without a Plex login of their own, like Plex Home profiles. Each link opens one account's recap on that device. Revoke it any time.</p>
-      <div class="list" id="invites" style="margin-top:.8rem">${invites.map((i) => `<div class="row"><div class="tx"><div class="t trunc">${esc(i.label)}</div><div class="s">${esc(i.account_name)}${i.last_used ? " · used " + new Date(i.last_used * 1000).toLocaleDateString("en-GB") : " · not used yet"}</div></div><button class="chip" data-revoke="${i.id}">Revoke</button></div>`).join("") || `<div class="sm">No links yet.</div>`}</div>
+      <p class="sm">For people without a Plex login of their own, like Plex Home profiles. Each link opens one account's recap on that device, for every year or just the one you pick. Revoke it any time.</p>
+      <div class="list" id="invites" style="margin-top:.8rem">${invites.map((i) => `<div class="row"><div class="tx"><div class="t trunc">${esc(i.label)}</div><div class="s">${esc(i.account_name)}${i.year ? " · " + i.year + " only" : ""}${i.last_used ? " · used " + new Date(i.last_used * 1000).toLocaleDateString("en-GB") : " · not used yet"}</div></div><button class="chip" data-revoke="${i.id}">Revoke</button></div>`).join("") || `<div class="sm">No links yet.</div>`}</div>
       <form id="inv" class="form" style="margin-top:12px"><label>Account<select name="account">${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+        <label>Year<select name="year"><option value="">All years</option></select></label>
         <label>Label (optional)<input name="label" placeholder="Kitchen iPad" maxlength="60"></label>
         <button class="btn" type="submit" style="align-self:flex-start">Create link</button></form>
       <div id="newlink"></div>` : ""}
@@ -265,11 +266,19 @@
       try { await ctx.api("/api/auth/invites/revoke", { method: "POST", body: JSON.stringify({ id: +b.dataset.revoke }) }); again(); } catch (e) { msg(e.message); }
     }));
     const inv = root.querySelector("#inv");
+    if (inv) {  // the year choices follow the chosen account
+      const acctSel = inv.querySelector('[name="account"]'), yearSel = inv.querySelector('[name="year"]');
+      const fillYears = () => {
+        const a = accounts.find((x) => x.id === +acctSel.value);
+        yearSel.innerHTML = `<option value="">All years</option>` + ((a && a.years) || []).map((y) => `<option value="${y.year}">${y.year} only</option>`).join("");
+      };
+      acctSel.addEventListener("change", fillYears); fillYears();
+    }
     if (inv) inv.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(inv);
       try {
-        const r = await ctx.api("/api/auth/invites", { method: "POST", body: JSON.stringify({ account_id: +f.get("account"), label: f.get("label") }) });
+        const r = await ctx.api("/api/auth/invites", { method: "POST", body: JSON.stringify({ account_id: +f.get("account"), year: f.get("year") ? +f.get("year") : null, label: f.get("label") }) });
         const url = location.origin + r.path;
         root.querySelector("#newlink").innerHTML = `<div class="msg" style="margin-top:12px"><b>Copy this link now. It won't be shown again.</b>
           <input readonly value="${esc(url)}" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:0;font:inherit">
