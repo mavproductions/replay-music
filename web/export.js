@@ -158,10 +158,12 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
 
   /**
    * Build the website. Returns { blob, filename, files, art: { found, missing } }.
-   * report/slides: what is on screen. includeName: show the Plex account name on the page.
+   * report/slides: what is on screen. name: what to call the person, for whoever the site is shared with
+   * ("Mark's 2026, in music"); empty keeps "Your 2026". The Plex account name is never included.
    */
-  async function build({ report, slides, includeName = false, onProgress = () => {} }) {
+  async function build({ report, slides, name = "", onProgress = () => {} }) {
     const year = report.meta.year;
+    const who = String(name || "").replace(/\s+/g, " ").trim().slice(0, 24);
 
     const need = wantedArt(report, slides);
     const art = {};
@@ -176,7 +178,7 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
 
     // A copy of the report with the details that identify the person or place removed.
     const data = JSON.parse(JSON.stringify(report));
-    data.meta.account = { id: 0, name: includeName ? String((report.meta.account || {}).name || "") : "" };
+    data.meta.account = { id: 0, name: "" };  // the name only lives in payload.name
     data.meta.timezone = "";
 
     let index = await text("index.html");
@@ -184,15 +186,16 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
       if (!index.includes(from)) throw new Error("index.html has changed shape; can't build the export.");
       index = index.replace(from, () => to);
     };
-    swap("<title>RePlay</title>", `<title>${year} in music · RePlay</title>\n<meta name="robots" content="noindex, nofollow">`);
+    const escHtml = (t) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    swap("<title>RePlay</title>", `<title>${escHtml(who ? `${who}'s ` : "")}${year} in music · RePlay</title>\n<meta name="robots" content="noindex, nofollow">`);
     swap('<script src="setup.js"></script>', '<script src="data.js"></script>');
     index = index.replace(/<script src="export\.js"><\/script>\n?/, "");
 
-    const dataJs = `window.REPLAY_STATIC = ${JSON.stringify({ year, account: 0, exported_at: Math.floor(Date.now() / 1000), report: data, art })};\n`;
-    const [appJs, styleCss, shareJs] = await Promise.all(["app.js", "style.css", "share.js"].map(text));
+    const dataJs = `window.REPLAY_STATIC = ${JSON.stringify({ year, account: 0, name: who, exported_at: Math.floor(Date.now() / 1000), report: data, art })};\n`;
+    const [appJs, styleCss, shareJs, wordingJs] = await Promise.all(["app.js", "style.css", "share.js", "wording.js"].map(text));
 
     const files = [
-      ["index.html", index], ["app.js", appJs], ["share.js", shareJs], ["style.css", styleCss],
+      ["index.html", index], ["app.js", appJs], ["share.js", shareJs], ["wording.js", wordingJs], ["style.css", styleCss],
       ["data.js", dataJs], ["vercel.json", VERCEL_JSON], ["robots.txt", ROBOTS],
     ].map(([name, body]) => ({ name, data: enc.encode(body) }));
     const biggest = Math.max(...files.map((f) => f.data.length));

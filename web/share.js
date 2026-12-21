@@ -111,7 +111,12 @@
     ctx.fillText("RePlay", PAD + 92, PAD + 52);
 
     ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = `800 32px ${FONT}`;
-    ctx.fillText(r.meta.partial ? "MY YEAR SO FAR IN MUSIC" : "MY YEAR IN MUSIC", PAD, 250);
+    // "MY YEAR IN MUSIC", or "MARK'S YEAR IN MUSIC" when the recap carries a name (an exported website).
+    const owner = String(opts.name || "").trim().toUpperCase();
+    const heading = `${owner ? `${owner}'S` : "MY"} ${r.meta.partial ? "YEAR SO FAR IN MUSIC" : "YEAR IN MUSIC"}`;
+    let headingSize = 32;
+    while (headingSize > 18 && (ctx.font = `800 ${headingSize}px ${FONT}`, ctx.measureText(heading).width > W - PAD * 2)) headingSize -= 2;
+    ctx.fillText(heading, PAD, 250);
     ctx.fillStyle = "#c6f432"; ctx.font = `900 200px ${FONT}`;
     ctx.fillText(String(y), PAD - 8, 430);
 
@@ -195,7 +200,8 @@
 
     // ---- footer ----
     ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.font = `700 26px ${FONT}`; ctx.textAlign = "center";
-    ctx.fillText("Made with RePlay, from my own Plex listening history", W / 2, H - 56);
+    const own = String(opts.name || "").trim();
+    ctx.fillText(own ? `Made with RePlay, from ${own}'s own Plex listening history` : "Made with RePlay, from my own Plex listening history", W / 2, H - 56);
 
         return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve({ blob: b, canvas }) : reject(new Error("Could not create the image"))), "image/png"));
   }
