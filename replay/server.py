@@ -473,7 +473,8 @@ class Handler(BaseHTTPRequestHandler):
     def _me(self):
         v = self._viewer()
         self._json({"mode": access.mode(), "signin_required": access.signin_required(), "signed_in": bool(v),
-                    "user": ({"name": v["name"], "is_admin": v["is_admin"]} if v else None),
+                    "user": ({"name": v["name"], "is_admin": v["is_admin"], "year": None if v["is_admin"] else v.get("year")}
+                             if v else None),
                     "claim_needed": access.claim_needed(),
                     "can_enable": settings.load()["source"] == "api",
                     "locked_by_env": access.locked_by_env()})

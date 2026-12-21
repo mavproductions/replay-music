@@ -527,6 +527,7 @@ class FlexibleAccessTests(SignInBase):
         code, years = http_call(self.base, "/api/years", jar=jar)
         self.assertEqual([a["id"] for a in years["accounts"]], [2])
         self.assertEqual([y["year"] for y in years["accounts"][0]["years"]], [2025])  # 2026 is hidden
+        self.assertEqual(http_call(self.base, "/api/auth/me", jar=jar)[1]["user"]["year"], 2025)  # front-end opens it directly
         self.assertEqual(http_call(self.base, "/api/report?year=2025&account=2", jar=jar)[0], 200)
         code, res = http_call(self.base, "/api/report?year=2026&account=2", jar=jar)  # URL tampering
         self.assertEqual(code, 403)
@@ -539,6 +540,8 @@ class FlexibleAccessTests(SignInBase):
         # a link with no year still opens every year
         _, inv_all = http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": None}, jar=owner)
         jar_all = self._open_link(inv_all["path"])
+        self.assertIsNone(http_call(self.base, "/api/auth/me", jar=jar_all)[1]["user"]["year"])  # no jump for all-years links
+        self.assertIsNone(http_call(self.base, "/api/auth/me", jar=owner)[1]["user"]["year"])
         years_all = http_call(self.base, "/api/years", jar=jar_all)[1]["accounts"][0]["years"]
         self.assertEqual({y["year"] for y in years_all}, {2025, 2026})
         self.assertEqual(http_call(self.base, "/api/report?year=2026&account=2", jar=jar_all)[0], 200)

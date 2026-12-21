@@ -766,7 +766,7 @@
   const setupCtx = () => ({ api, onDone: showLanding });
   window.__onSignin = () => { stopTimer(); state.slides = []; ReplaySetup.signIn(app, setupCtx()); };
 
-  async function showLanding() {
+  async function showLanding(opts) {  // opts.auto: first load only, so Back/Choose another year still reach this page
     state.slides = []; stopTimer();
     app.innerHTML = `<div class="landing"><p class="kicker">Loading…</p></div>`;
     let setup, info, me;
@@ -800,6 +800,9 @@
       return;
     }
     let acct = accts.find((a) => a.id === (state.account ?? info.default_account)) || accts[0];
+    // A personal link limited to one year opens straight into that year's story.
+    const onlyYear = me.user && !me.user.is_admin ? me.user.year : null;
+    if (opts && opts.auto === true && onlyYear && acct.years.some((y) => y.year === onlyYear)) return startStory(onlyYear, acct.id);
     const draw = () => {
       const now = new Date().getFullYear();
       app.innerHTML = `<div class="landing">
@@ -838,7 +841,7 @@
         return startStory(+m[1], acct, m[2]);
       } catch { /* fall through to landing */ }
     }
-    showLanding();
+    showLanding({ auto: true });
   }
   boot();
 })();
