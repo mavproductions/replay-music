@@ -46,8 +46,11 @@
 
   // How the recap addresses whoever is reading it: "you" in the app, or the name an exported website carries.
   const NAME = STATIC && STATIC.name ? String(STATIC.name) : "";
-  const WHO = ReplayWording.speaker(NAME, esc);  // not S: buildSlides has its own S
-  const said = (text) => ReplayWording.said(NAME, text);  // plain text the server wrote in the second person
+  // Which slide is being written picks the voice (name, he/she/they or plain, see wording.js), so a named recap doesn't repeat
+  // the name on every slide. Outside buildSlides it is always the named voice. Not called S: buildSlides has its own S.
+  let voiceAt = () => 0;
+  const voiceFor = ReplayWording.voices(NAME, esc, STATIC && STATIC.pronouns);
+  const WHO = new Proxy({}, { get: (_, key) => voiceFor(voiceAt())[key] });
 
   window.ReplayArtUrl = window.ReplayArtUrl || ((kind, key, w) => `/art/${kind}/${encodeURIComponent(key)}?w=${w}`);
   function art(kind, key, name, cls = "") {
@@ -98,6 +101,12 @@
   // Each builder returns null when the data is missing, so no empty/misleading slide is ever shown.
   // A slide: { id, section, theme, hold?, ms?, html, after? }. hold = never moves on by itself (the finale only).
   function buildSlides(r) {
+    const S = [];
+    voiceAt = () => S.length;  // the slide being written is the next one, so its position picks the voice
+    try { return slidesFor(r, S); } finally { voiceAt = () => 0; }
+  }
+
+  function slidesFor(r, S) {
     const y = r.meta.year;
     const N = r.numbers;
     const T = r.top;
@@ -105,7 +114,6 @@
     const H = r.habits;
     const L = r.loyalty;
     const D = r.discoveries;
-    const S = [];
     const add = (s) => s && S.push(s);
 
     /* --- intro --- */
@@ -125,21 +133,21 @@
 
     /* --- numbers --- */
     add({
-      id: "plays", section: `${WHO.Your} year in numbers`, theme: "ocean",
+      id: "plays", section: `${WHO.Sect} year in numbers`, theme: "ocean",
       html: `<p class="kicker rise">${WHO.You} played</p>
         <p class="huge num rise" style="--d:.15s"><span data-count="${N.plays}">0</span></p>
         <p class="big rise" style="--d:.35s">tracks.</p>
-        <p class="sub rise" style="--d:.6s">That's ${fmt(N.avg_plays_per_active_day)} on every day ${WHO.you} listened, and ${WHO.you} listened on ${fmt(N.active_days)} ${N.active_days === 1 ? "day" : "days"}.</p>`,
+        <p class="sub rise" style="--d:.6s">That's ${fmt(N.avg_plays_per_active_day)} on every day ${WHO.they} listened, and ${WHO.they} listened on ${fmt(N.active_days)} ${N.active_days === 1 ? "day" : "days"}.</p>`,
     });
     add({
-      id: "time", section: `${WHO.Your} year in numbers`, theme: "coral",
+      id: "time", section: `${WHO.Sect} year in numbers`, theme: "coral",
       html: `<p class="kicker rise">${WHO.You} spent</p>
         <p class="huge num rise" style="--d:.15s"><span data-count="${fmtHours(N.ms).replace(/,/g, "")}" data-dec="${N.hours >= 100 ? 0 : 1}">0</span></p>
         <p class="big rise" style="--d:.35s">hours listening.</p>
-        <p class="sub rise" style="--d:.6s">${N.days_equivalent >= 1 ? `That's ${N.days_equivalent} full days of nonstop music. ` : ""}On an average listening day ${WHO.you} spent ${fmtDur(N.avg_minutes_per_active_day * 60000)} with ${WHO.your} music.</p>`,
+        <p class="sub rise" style="--d:.6s">${N.days_equivalent >= 1 ? `That's ${N.days_equivalent} full days of nonstop music. ` : ""}On an average listening day ${WHO.they} spent ${fmtDur(N.avg_minutes_per_active_day * 60000)} with ${WHO.their} music.</p>`,
     });
     add({
-      id: "variety", section: `${WHO.Your} year in numbers`, theme: "lime",
+      id: "variety", section: `${WHO.Sect} year in numbers`, theme: "lime",
       html: `<p class="kicker rise">The shape of ${WHO.your} year</p>
         <h2 class="big rise" style="--d:.1s">A whole lot of <span class="hl">variety.</span></h2>
         <div class="tiles">
@@ -155,17 +163,17 @@
     /* --- top music --- */
     const ta = T.artist;
     add({
-      id: "top-artist", section: `${WHO.Your} top music`, theme: "violet", ms: 9500,
-      html: `<p class="kicker rise center" style="text-align:center">${WHO.Your} most-played artist was…</p>
+      id: "top-artist", section: `${WHO.Sect} top music`, theme: "violet", ms: 9500,
+      html: `<p class="kicker rise center" style="text-align:center">${WHO.YourOrThe} most-played artist was…</p>
         <div class="pop" style="--d:1.5s">${artistArt(ta, "hero-art round")}</div>
         <h2 class="big rise center" style="--d:2s;text-align:center;margin-top:1.2rem">${esc(ta.name)}</h2>
         <p class="sub rise" style="--d:2.4s;text-align:center">${fmt(ta.plays)} plays · ${fmtHours(ta.ms)} hours${ta.tracks > 1 ? ` · ${fmt(ta.tracks)} different tracks` : ""}</p>
-        <p class="sm rise" style="--d:2.7s;text-align:center;margin-top:6px">${ta.share}% of everything ${WHO.you} played${ta.months ? `, across ${ta.months} ${ta.months === 1 ? "month" : "months"}` : ""}.</p>`,
+        <p class="sm rise" style="--d:2.7s;text-align:center;margin-top:6px">${ta.share}% of everything ${WHO.they} played${ta.months ? `, across ${ta.months} ${ta.months === 1 ? "month" : "months"}` : ""}.</p>`,
     });
     if (T.track) {
       const tt = T.track;
       add({
-        id: "top-track", section: `${WHO.Your} top music`, theme: "coral", ms: 9000,
+        id: "top-track", section: `${WHO.Sect} top music`, theme: "coral", ms: 9000,
         html: `<p class="kicker rise" style="text-align:center">${WHO.You} couldn't stop listening to…</p>
           <div class="pop" style="--d:1.2s">${trackArt(tt, "hero-art")}</div>
           <h2 class="big rise" style="--d:1.7s;text-align:center;margin-top:1.2rem">${esc(tt.name)}</h2>
@@ -176,8 +184,8 @@
     if (T.album) {
       const al = T.album;
       add({
-        id: "top-album", section: `${WHO.Your} top music`, theme: "ocean", ms: 9000,
-        html: `<p class="kicker rise" style="text-align:center">${WHO.Your} most-played album</p>
+        id: "top-album", section: `${WHO.Sect} top music`, theme: "ocean", ms: 9000,
+        html: `<p class="kicker rise" style="text-align:center">${WHO.YourOrThe} most-played album</p>
           <div class="pop" style="--d:.3s">${albumArt(al.key, al.name, "hero-art")}</div>
           <h2 class="big rise" style="--d:.8s;text-align:center;margin-top:1.2rem;font-size:clamp(1.8rem,9vw,2.8rem)">${esc(al.name)}</h2>
           <p class="mid rise hl" style="--d:1s;text-align:center;margin-top:.4rem">${esc(al.artist)}</p>
@@ -187,8 +195,8 @@
     const top5 = T.artists.slice(0, 5);
     if (top5.length >= 3) {
       add({
-        id: "top5", section: `${WHO.Your} top music`, theme: "night", ms: 11000,
-        html: `<p class="kicker rise">${WHO.Your} top ${top5.length} artists</p>
+        id: "top5", section: `${WHO.Sect} top music`, theme: "night", ms: 11000,
+        html: `<p class="kicker rise">${WHO.YourOrThe} top ${top5.length} artists</p>
           <div class="list">${top5.map((a, i) => `
             <div class="row big-row rise" style="--d:${0.2 + i * 0.35}s">
               <div class="rk">${i + 1}</div>${artistArt(a, "round")}
@@ -199,7 +207,7 @@
     if (T.artists.length >= 6) {
       const max = T.artists[0].plays;
       add({
-        id: "top10", section: `${WHO.Your} top music`, theme: "teal", scroll: true,
+        id: "top10", section: `${WHO.Sect} top music`, theme: "teal", scroll: true,
         html: `<p class="kicker rise">Top 10 artists, by plays</p>
           <div class="scrollbox"><div class="list">${T.artists.map((a, i) => `
             <div class="row rise" style="--d:${0.1 + i * 0.07}s">
@@ -211,7 +219,7 @@
       const maxMs = T.artists_by_time[0].ms;
       const byPlaysRank = new Map(T.artists.map((a, i) => [a.key, i + 1]));
       add({
-        id: "top10-time", section: `${WHO.Your} top music`, theme: "sun", scroll: true,
+        id: "top10-time", section: `${WHO.Sect} top music`, theme: "sun", scroll: true,
         html: `<p class="kicker rise">Ranked by time instead</p>
           <h2 class="mid rise" style="--d:.1s">Who ${WHO.you} actually <span class="hl">spent time</span> with.</h2>
           <div class="scrollbox"><div class="list">${T.artists_by_time.map((a, i) => {
@@ -226,9 +234,9 @@
     }
     if (T.tracks.length >= 5) {
       add({
-        id: "top-tracks", section: `${WHO.Your} top music`, theme: "rose", scroll: true,
-        html: `<p class="kicker rise">${WHO.Your} soundtrack of ${y}</p>
-          <h2 class="mid rise" style="--d:.1s">${WHO.Your} top ${T.tracks.length} tracks</h2>
+        id: "top-tracks", section: `${WHO.Sect} top music`, theme: "rose", scroll: true,
+        html: `<p class="kicker rise">${WHO.YourOrThe} soundtrack of ${y}</p>
+          <h2 class="mid rise" style="--d:.1s">${WHO.TheirOrThe} top ${T.tracks.length} tracks</h2>
           <div class="scrollbox"><div class="list">${T.tracks.map((t, i) => `
             <div class="row rise" style="--d:${0.15 + Math.min(i, 8) * 0.06}s">
               <div class="rk">${i + 1}</div>${trackArt(t)}
@@ -238,9 +246,9 @@
     }
     if (T.albums.length >= 4) {
       add({
-        id: "top-albums", section: `${WHO.Your} top music`, theme: "violet", scroll: true,
+        id: "top-albums", section: `${WHO.Sect} top music`, theme: "violet", scroll: true,
         html: `<p class="kicker rise">Albums on repeat</p>
-          <h2 class="mid rise" style="--d:.1s">${WHO.Your} top ${T.albums.length} albums</h2>
+          <h2 class="mid rise" style="--d:.1s">${WHO.YourOrThe} top ${T.albums.length} albums</h2>
           <div class="scrollbox"><div class="list">${T.albums.map((a, i) => `
             <div class="row rise" style="--d:${0.15 + i * 0.07}s">
               <div class="rk">${i + 1}</div>${albumArt(a.key, a.name)}
@@ -253,63 +261,63 @@
     if (I.genres && I.genres.top.length >= 3) {
       const g = I.genres.top; const max = g[0].share;
       add({
-        id: "genres", section: `${WHO.Your} musical identity`, theme: "night", ms: 10000,
+        id: "genres", section: `${WHO.Sect} musical identity`, theme: "night", ms: 10000,
         html: `<p class="kicker rise">${WHO.Your} sound</p>
-          <h2 class="big rise" style="--d:.1s"><span class="hl">${esc(g[0].name)}</span> ruled ${WHO.your} year.</h2>
+          <h2 class="big rise" style="--d:.1s"><span class="hl">${esc(g[0].name)}</span> ruled ${WHO.their} year.</h2>
           <div class="list">${g.slice(0, 6).map((x, i) => `
             <div class="rise" style="--d:${0.3 + i * 0.12}s">
               <div style="display:flex;justify-content:space-between;font-weight:800"><span>${esc(x.name)}</span><span class="num">${x.share}%</span></div>
               <div class="bar"><i style="--w:${(x.share / max) * 100};--d:${0.5 + i * 0.12}s"></i></div></div>`).join("")}</div>
-          <p class="sm rise" style="--d:1.4s;margin-top:14px">Genres come from Plex metadata and cover ${I.genres.coverage}% of ${WHO.your} plays. Nothing was added from outside sources.</p>`,
+          <p class="sm rise" style="--d:1.4s;margin-top:14px">Genres come from Plex metadata and cover ${I.genres.coverage}% of ${WHO.their} plays. Nothing was added from outside sources.</p>`,
       });
     }
     if (I.decades && I.decades.items.length >= 2) {
       const items = I.decades.items; const max = Math.max(...items.map((d) => d.share));
       const fav = I.decades.favourite;
       add({
-        id: "decades", section: `${WHO.Your} musical identity`, theme: "sun", ms: 9500,
+        id: "decades", section: `${WHO.Sect} musical identity`, theme: "sun", ms: 9500,
         html: `<p class="kicker rise">${WHO.Your} favourite musical decade</p>
           <h2 class="huge rise hl" style="--d:.1s">The ${fav}s</h2>
-          <p class="sub rise" style="--d:.3s">${items.find((d) => d.decade === fav).share}% of ${WHO.your} plays came from music released in the ${fav}s.</p>
+          <p class="sub rise" style="--d:.3s">${items.find((d) => d.decade === fav).share}% of ${WHO.their} plays came from music released in the ${fav}s.</p>
           <div class="cols">${items.map((d, i) => `<div class="c ${d.decade === fav ? "peak" : ""}"><i style="--h:${Math.max((d.share / max) * 88, 3)};--d:${0.4 + i * 0.1}s"></i><small>${String(d.decade).slice(2)}s</small></div>`).join("")}</div>
-          <p class="sm rise" style="--d:1.4s;margin-top:12px">Based on the release year of ${I.decades.coverage}% of ${WHO.your} plays.</p>`,
+          <p class="sm rise" style="--d:1.4s;margin-top:12px">Based on the release year of ${I.decades.coverage}% of ${WHO.their} plays.</p>`,
       });
     }
     const dv = I.diversity;
     add({
-      id: "diversity", section: `${WHO.Your} musical identity`, theme: "teal", ms: 9500,
+      id: "diversity", section: `${WHO.Sect} musical identity`, theme: "teal", ms: 9500,
       html: `<p class="kicker rise">Artist diversity</p>
         <h2 class="big rise" style="--d:.1s">${WHO.You} explored <span class="hl">${fmt(dv.unique_artists)}</span> artists.</h2>
         <div class="ring pop" style="--d:.4s"><svg viewBox="0 0 200 200"><circle class="tr" cx="100" cy="100" r="80"/><circle class="fg" cx="100" cy="100" r="80" style="--off:${502 * (1 - Math.min(dv.top5_share, 100) / 100)}"/></svg>
-          <div class="in"><div><b class="num">${dv.top5_share}%</b><span>of plays went to<br>${WHO.your} top 5 artists</span></div></div></div>
-        <p class="sub rise" style="--d:1s;text-align:center">${esc(said(dv.label))}.</p>
+          <div class="in"><div><b class="num">${dv.top5_share}%</b><span>of plays went to<br>${WHO.their} top 5 artists</span></div></div></div>
+        <p class="sub rise" style="--d:1s;text-align:center">${esc(WHO.saidAfter(dv.label))}.</p>
         <p class="sm rise" style="--d:1.2s;text-align:center;margin-top:8px">It's like listening to about ${fmt(dv.effective_artists)} artists equally.</p>`,
     });
     const P = I.personality;
     add({
-      id: "personality", section: `${WHO.Your} musical identity`, theme: "coral", ms: 10000,
+      id: "personality", section: `${WHO.Sect} musical identity`, theme: "coral", ms: 10000,
       html: `<p class="kicker rise">${WHO.Your} listening personality</p>
         <h2 class="huge rise hl" style="--d:.8s;font-size:clamp(2.8rem,14vw,4.6rem)">${esc(P.title)}</h2>
-        <p class="mid rise" style="--d:1.3s;margin-top:1rem">${esc(said(P.blurb))}</p>
-        <div style="margin-top:1.2rem">${P.evidence.map((e, i) => `<span class="pill rise" style="--d:${1.6 + i * 0.2}s">${esc(said(e))}</span>`).join("")}</div>
+        <p class="mid rise" style="--d:1.3s;margin-top:1rem">${esc(WHO.saidAfter(P.blurb))}</p>
+        <div style="margin-top:1.2rem">${P.evidence.map((e, i) => `<span class="pill rise" style="--d:${1.6 + i * 0.2}s">${esc(WHO.saidAfter(e))}</span>`).join("")}</div>
         ${P.also.length ? `<p class="sm rise" style="--d:2.2s;margin-top:14px">Also a bit of ${P.also.map((a) => esc(a)).join(" and ")}.</p>` : ""}`,
     });
 
     /* --- habits --- */
     const mMax = Math.max(...H.months.map((m) => m.plays), 1);
     add({
-      id: "months", section: `${WHO.Your} listening habits`, theme: "ocean", ms: 9500,
-      html: `<p class="kicker rise">${WHO.Your} year, month by month</p>
-        <h2 class="big rise" style="--d:.1s"><span class="hl">${esc(H.peak_month)}</span> was ${WHO.your} month.</h2>
+      id: "months", section: `${WHO.Sect} listening habits`, theme: "ocean", ms: 9500,
+      html: `<p class="kicker rise">${WHO.YourOrThe} year, month by month</p>
+        <h2 class="big rise" style="--d:.1s"><span class="hl">${esc(H.peak_month)}</span> was ${WHO.their} month.</h2>
         <p class="sub rise" style="--d:.3s">${fmt(H.peak_month_plays)} plays, more than any other month.</p>
         <div class="cols">${H.months.map((m, i) => `<div class="c ${m.month === H.peak_month ? "peak" : ""}"><i style="--h:${Math.max((m.plays / mMax) * 88, m.plays ? 3 : 0)};--d:${0.4 + i * 0.07}s"></i><small>${m.month.slice(0, 1)}</small></div>`).join("")}</div>`,
     });
     const dMax = Math.max(...H.days.map((d) => d.plays), 1);
     add({
-      id: "days", section: `${WHO.Your} listening habits`, theme: "lime", ms: 9000,
+      id: "days", section: `${WHO.Sect} listening habits`, theme: "lime", ms: 9000,
       html: `<p class="kicker rise">${WHO.Your} favourite day to listen</p>
         <h2 class="huge rise hl" style="--d:.1s;font-size:clamp(3rem,15vw,5rem)">${esc(H.fav_day)}s</h2>
-        <p class="sub rise" style="--d:.3s">${fmt(H.fav_day_plays)} plays on ${esc(H.fav_day)}s. ${H.weekend_share >= 35 ? `${WHO.Youre} a weekend listener.` : H.weekend_share <= 18 ? `${WHO.Your} listening happens mostly on weekdays.` : ""}</p>
+        <p class="sub rise" style="--d:.3s">${fmt(H.fav_day_plays)} plays on ${esc(H.fav_day)}s. ${H.weekend_share >= 35 ? `${WHO.Theyre} a weekend listener.` : H.weekend_share <= 18 ? `${WHO.Their} listening happens mostly on weekdays.` : ""}</p>
         <div class="cols">${H.days.map((d, i) => `<div class="c ${d.day === H.fav_day ? "peak" : ""}"><i style="--h:${Math.max((d.plays / dMax) * 88, d.plays ? 3 : 0)};--d:${0.4 + i * 0.08}s"></i><small>${d.day.slice(0, 3)}</small></div>`).join("")}</div>`,
     });
     const hMax = Math.max(...H.hours, 1);
@@ -320,18 +328,18 @@
       return `<path class="seg" style="--i:${h}" fill="${h === H.peak_hour ? "var(--ac)" : "rgba(255,255,255,.55)"}" d="M${p(r0, a0)} L${p(r1, a0)} A${r1},${r1} 0 0 1 ${p(r1, a1)} L${p(r0, a1)} A${r0},${r0} 0 0 0 ${p(r0, a0)}Z"/>`;
     }).join("");
     add({
-      id: "hours", section: `${WHO.Your} listening habits`, theme: "night", ms: 10000,
+      id: "hours", section: `${WHO.Sect} listening habits`, theme: "night", ms: 10000,
       html: `<p class="kicker rise">${WHO.Your} time of day</p>
-        <h2 class="big rise" style="--d:.1s">${WHO.You} peak${WHO.s} at <span class="hl">${hourLabel(H.peak_hour)}</span>.</h2>
+        <h2 class="big rise" style="--d:.1s">${WHO.They} peak${WHO.ps} at <span class="hl">${hourLabel(H.peak_hour)}</span>.</h2>
         <svg class="clock" viewBox="0 0 200 200" role="img" aria-label="Plays by hour of day">${seg}
           <text x="100" y="97" text-anchor="middle" fill="#fff" font-size="9" font-weight="800">24 HOURS</text>
           <text x="100" y="109" text-anchor="middle" fill="rgba(255,255,255,.6)" font-size="7" font-weight="700">midnight at top</text></svg>
-        <p class="sub rise" style="--d:.9s;text-align:center">${H.night_share >= 12 ? `${H.night_share}% of ${WHO.your} plays happened between 10pm and 5am.` : H.morning_share >= 20 ? `${H.morning_share}% of ${WHO.your} plays happened before 10am.` : `Most of ${WHO.your} listening happens in the daytime.`}</p>`,
+        <p class="sub rise" style="--d:.9s;text-align:center">${H.night_share >= 12 ? `${H.night_share}% of ${WHO.their} plays happened between 10pm and 5am.` : H.morning_share >= 20 ? `${H.morning_share}% of ${WHO.their} plays happened before 10am.` : `Most of ${WHO.their} listening happens in the daytime.`}</p>`,
     });
     const mt = H.monthly_top_artists;
     if (mt.filter(Boolean).length >= 3) {
       add({
-        id: "monthly", section: `${WHO.Your} listening habits`, theme: "rose", scroll: true,
+        id: "monthly", section: `${WHO.Sect} listening habits`, theme: "rose", scroll: true,
         html: `<p class="kicker rise">Month by month</p>
           <h2 class="mid rise" style="--d:.1s">Who ${WHO.you} played most, and the track on repeat.</h2>
           <div class="scrollbox"><div class="list">${H.months.map((m, i) => {
@@ -376,13 +384,13 @@
       add({
         id: "spikes", section: "Artist loyalty", theme: "coral", scroll: true,
         html: `<p class="kicker rise">Unusual attention</p>
-          ${L.attention.length >= 2 ? `<h2 class="mid rise" style="--d:.1s">Artists that got more of ${WHO.you} than ever</h2>
-          <p class="sm rise" style="--d:.15s;margin-top:6px">Compared with ${WHO.your} listening before ${y}.</p>
+          ${L.attention.length >= 2 ? `<h2 class="mid rise" style="--d:.1s">Artists that got more of ${WHO.youO} than ever</h2>
+          <p class="sm rise" style="--d:.15s;margin-top:6px">Compared with ${WHO.their} listening before ${y}.</p>
           <div class="list" style="margin-top:.8rem">${L.attention.slice(0, 4).map((a, i) => `
             <div class="row rise" style="--d:${0.2 + i * 0.12}s">${artistArt(a, "round")}
-              <div class="tx"><div class="t trunc">${esc(a.name)}</div><div class="s">${a.ratio ? `${a.ratio}× their usual share` : esc(said(a.note))}</div></div>
+              <div class="tx"><div class="t trunc">${esc(a.name)}</div><div class="s">${a.ratio ? `${a.ratio}× their usual share` : esc(WHO.saidAfter(a.note))}</div></div>
               <div class="v num">${fmt(a.plays)}<small>plays</small></div></div>`).join("")}</div>` : ""}
-          ${L.binge.length >= 2 ? `<h2 class="mid rise" style="--d:.9s;margin-top:1.4rem">${WHO.Your} biggest binges</h2>
+          ${L.binge.length >= 2 ? `<h2 class="mid rise" style="--d:.9s;margin-top:1.4rem">${WHO.Their} biggest binges</h2>
           <div class="list" style="margin-top:.8rem">${L.binge.slice(0, 4).map((b, i) => `
             <div class="row rise" style="--d:${1.1 + i * 0.12}s">${artistArt(b, "round")}
               <div class="tx"><div class="t trunc">${esc(b.name)}</div><div class="s">${esc(dateLabel(b.date))}</div></div>
@@ -429,10 +437,10 @@
     if (r.longform && r.longform.plays >= 3) {
       const lf = r.longform;
       add({
-        id: "longform", section: `${WHO.Your} listening habits`, theme: "night", ms: 9500,
+        id: "longform", section: `${WHO.Sect} listening habits`, theme: "night", ms: 9500,
         html: `<p class="kicker rise">Marathons</p>
           <h2 class="big rise" style="--d:.1s">${WHO.You} played <span class="hl num" data-count="${lf.plays}">0</span> mixes &amp; long sets.</h2>
-          <p class="sub rise" style="--d:.3s">Anything over ${lf.threshold_minutes} minutes. That's ${fmtHours(lf.ms)} hours, kept out of ${WHO.your} track rankings.</p>
+          <p class="sub rise" style="--d:.3s">Anything over ${lf.threshold_minutes} minutes. That's ${fmtHours(lf.ms)} hours, kept out of ${WHO.their} track rankings.</p>
           <div class="list">${lf.top.slice(0, 3).map((t, i) => `
             <div class="row rise" style="--d:${0.5 + i * 0.15}s">${trackArt(t)}
               <div class="tx"><div class="t trunc">${esc(t.name)}</div><div class="s trunc">${esc(t.artist)}${t.duration_ms ? ` · ${fmtDur(t.duration_ms)}` : ""}</div></div>
@@ -446,17 +454,17 @@
       add({
         id: "next-up", section: "Next up", theme: "teal", scroll: true,
         html: `<span class="badge rise">Suggestions, not statistics</span>
-          <h2 class="mid rise" style="--d:.1s;margin-top:.8rem">Already in ${WHO.your} library, waiting for ${WHO.you}.</h2>
-          ${R.unplayed_artists.length >= 3 ? `<p class="kicker rise" style="--d:.2s;margin-top:1.1rem">Artists ${WHO.youve} barely touched</p>
+          <h2 class="mid rise" style="--d:.1s;margin-top:.8rem">Already in ${WHO.your} library, waiting for ${WHO.them}.</h2>
+          ${R.unplayed_artists.length >= 3 ? `<p class="kicker rise" style="--d:.2s;margin-top:1.1rem">Artists ${WHO.theyve} barely touched</p>
           <div class="list" style="margin-top:0">${R.unplayed_artists.slice(0, 4).map((a, i) => `
             <div class="row rise" style="--d:${0.3 + i * 0.08}s">${artistArt(a, "round")}
               <div class="tx"><div class="t trunc">${esc(a.name)}</div><div class="s trunc">${esc(a.genres.join(" · "))}</div></div>
               <div class="v num">${fmt(a.tracks)}<small>tracks</small></div></div>`).join("")}</div>` : ""}
-          ${R.unexplored_albums.length >= 3 ? `<p class="kicker rise" style="--d:.7s;margin-top:1.1rem">Albums by ${WHO.your} favourites ${WHO.youhavent} played</p>
+          ${R.unexplored_albums.length >= 3 ? `<p class="kicker rise" style="--d:.7s;margin-top:1.1rem">Albums by ${WHO.their} favourites ${WHO.theyhavent} played</p>
           <div class="list" style="margin-top:0">${R.unexplored_albums.slice(0, 5).map((a, i) => `
             <div class="row rise" style="--d:${0.8 + i * 0.08}s">${albumArt(a.key, a.name)}
               <div class="tx"><div class="t trunc">${esc(a.name)}</div><div class="s trunc">${esc(a.artist)}</div></div></div>`).join("")}</div>` : ""}
-          <p class="sm" style="margin-top:14px">${esc(said(R.note))}</p>`,
+          <p class="sm" style="margin-top:14px">${esc(WHO.saidAfter(R.note))}</p>`,
       });
     }
 
@@ -464,7 +472,7 @@
     const g0 = I.genres && I.genres.top[0];
     add({
       id: "finale", section: "Finale", theme: "violet", hold: true, scroll: true,
-      html: `<p class="kicker rise">${WHO.Your} musical year in review</p>
+      html: `<p class="kicker rise">${WHO.YourOrThe} musical year in review</p>
         <div class="finale rise" style="--d:.1s">
           <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:1.5rem;letter-spacing:-.03em">${y} RePlay</b>${r.meta.partial ? `<span class="badge">year to date</span>` : ""}</div>
           <div class="list" style="margin-top:12px;gap:6px">${T.artists.slice(0, 5).map((a, i) => `
@@ -685,6 +693,11 @@
   }
 
   /* ---------------- export as a website ---------------- */
+  // Which pronoun the last export used, so choosing "He" once is enough. They is the default for anyone new.
+  const exportPronouns = {
+    get() { try { const v = localStorage.getItem("replayExportPronouns"); return ["he", "she", "they"].includes(v) ? v : "they"; } catch { return "they"; } },
+    set(v) { try { localStorage.setItem("replayExportPronouns", v); } catch { /* storage blocked: fine */ } },
+  };
   function openExport() {
     closeDrawer(); stopTimer();
     const d = document.createElement("div");
@@ -694,17 +707,21 @@
       <p class="sub">Downloads a small .zip containing this recap as a website that needs no server. Unzip it, upload the files to GitHub and deploy them on Vercel. Steps are in the zip.</p>
       <p class="sm">Anyone with the web address can see everything in this recap, including your top artists, tracks and listening habits.</p>
       <div class="form"><label>Name to show on the page (optional)<input data-export="name" maxlength="24" placeholder="e.g. Mark" autocomplete="off"></label></div>
-      <p class="sm">With a name, the recap reads "Mark's ${state.year}, in music" and "Mark played…" for whoever you send it to. Leave it empty to keep "Your" and "You".</p>
+      <div class="form"><label>When it doesn't use the name, say<select data-export="pronouns">
+        ${[["he", "He / his"], ["she", "She / her"], ["they", "They / their"]].map(([v, label]) => `<option value="${v}"${v === exportPronouns.get() ? " selected" : ""}>${label}</option>`).join("")}</select></label></div>
+      <p class="sm">With a name, the recap reads "Mark's ${state.year}, in music" and "Mark played…" for whoever you send it to, mixing in the pronoun so the name isn't repeated. Leave the name empty to keep "Your" and "You".</p>
       <div class="acts"><button class="btn" data-export="go">Download .zip</button><button class="btn alt" data-act="close">Close</button></div>
       <p class="sm" data-export="note" aria-live="polite" style="margin-top:10px"></p>`;
     app.appendChild(d);
     const go = d.querySelector('[data-export="go"]'), note = d.querySelector('[data-export="note"]');
     go.focus();
     go.addEventListener("click", async () => {
+      exportPronouns.set(d.querySelector('[data-export="pronouns"]').value);
       go.disabled = true; note.textContent = "Gathering artwork…";
       try {
         const out = await ReplayExport.build({
           report: state.report, slides: state.slides, name: d.querySelector('[data-export="name"]').value,
+          pronouns: d.querySelector('[data-export="pronouns"]').value,
           onProgress: (done, total) => { note.textContent = `Gathering artwork… ${done} of ${total}`; },
         });
         const url = URL.createObjectURL(out.blob);

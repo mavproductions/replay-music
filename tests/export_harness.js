@@ -1,6 +1,6 @@
 // Runs web/export.js under Node with a fake browser and writes the zip it builds. Used by test_export.py.
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const [web, out, name] = process.argv.slice(2);
+const [web, out, name, pronouns] = process.argv.slice(2);
 const files = { "index.html": null, "app.js": null, "share.js": null, "wording.js": null, "style.css": null };
 for (const f of Object.keys(files)) files[f] = fs.readFileSync(path.join(web, f), "utf8");
 
@@ -32,7 +32,7 @@ const slides = [
   { id: "b", html: `<img src="/art/album/missing1?w=160"><img src="/art/artist/ar1?w=160">` },
 ];
 (async () => {
-  const res = await sandbox.ReplayExport.build({ report, slides, name: name || "", onProgress: () => {} });
+  const res = await sandbox.ReplayExport.build({ report, slides, name: name || "", pronouns: pronouns || undefined, onProgress: () => {} });
   fs.writeFileSync(out, Buffer.from(await res.blob.arrayBuffer()));
   fs.writeFileSync(out + ".json", JSON.stringify({ filename: res.filename, files: res.files, art: res.art, requested }));
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
 class ExportTests(unittest.TestCase):
-    def build(self, name=""):
+    def build(self, name="", pronouns=""):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         out = tmp / "out.zip"
         r = subprocess.run(["node", str(ROOT / "tests" / "export_harness.js"), str(ROOT / "web"), str(out),
-                            name], capture_output=True, text=True, timeout=60)
+                            name, pronouns], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return out, json.loads(Path(str(out) + ".json").read_text())
 
@@ -68,6 +68,7 @@ class ExportTests(unittest.TestCase):
         self.assertNotIn("Europe/London", data)
         self.assertEqual(payload["report"]["meta"]["account"], {"id": 0, "name": ""})
         self.assertEqual(payload["name"], "")       # no name: the recap keeps saying "Your" and "You"
+        self.assertEqual(payload["pronouns"], "they")  # neutral unless told otherwise
 
     def test_a_name_is_used_for_the_viewer_and_nothing_else_leaks(self):
         out, _ = self.build(name="  Mark   <b>Z</b>  ")
@@ -78,6 +79,9 @@ class ExportTests(unittest.TestCase):
         index = zipfile.ZipFile(out).read("index.html").decode()
         self.assertIn("<title>Mark &lt;b&gt;Z&lt;/b&gt;&#39;s 2025 in music · RePlay</title>", index)  # escaped in the title
         self.assertNotIn("<b>Z</b>", index)
+        for chosen in ("he", "she", "they"):
+            self.assertEqual(self.payload(self.build(name="Mark", pronouns=chosen)[0])[1]["pronouns"], chosen)
+        self.assertEqual(self.payload(self.build(name="Mark", pronouns="xe")[0])[1]["pronouns"], "they")  # anything else is neutral
         long, _ = self.build(name="x" * 80)
         self.assertEqual(len(self.payload(long)[1]["name"]), 24)
 

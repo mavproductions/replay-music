@@ -159,11 +159,13 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
   /**
    * Build the website. Returns { blob, filename, files, art: { found, missing } }.
    * report/slides: what is on screen. name: what to call the person, for whoever the site is shared with
-   * ("Mark's 2026, in music"); empty keeps "Your 2026". The Plex account name is never included.
+   * ("Mark's 2026, in music"); empty keeps "Your 2026". pronouns: he | she | they, said on slides that don't repeat the
+   * name. The Plex account name is never included.
    */
-  async function build({ report, slides, name = "", onProgress = () => {} }) {
+  async function build({ report, slides, name = "", pronouns = "they", onProgress = () => {} }) {
     const year = report.meta.year;
     const who = String(name || "").replace(/\s+/g, " ").trim().slice(0, 24);
+    const pronoun = ["he", "she", "they"].includes(pronouns) ? pronouns : "they";  // used when the site doesn't say the name
 
     const need = wantedArt(report, slides);
     const art = {};
@@ -191,7 +193,7 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
     swap('<script src="setup.js"></script>', '<script src="data.js"></script>');
     index = index.replace(/<script src="export\.js"><\/script>\n?/, "");
 
-    const dataJs = `window.REPLAY_STATIC = ${JSON.stringify({ year, account: 0, name: who, exported_at: Math.floor(Date.now() / 1000), report: data, art })};\n`;
+    const dataJs = `window.REPLAY_STATIC = ${JSON.stringify({ year, account: 0, name: who, pronouns: pronoun, exported_at: Math.floor(Date.now() / 1000), report: data, art })};\n`;
     const [appJs, styleCss, shareJs, wordingJs] = await Promise.all(["app.js", "style.css", "share.js", "wording.js"].map(text));
 
     const files = [
