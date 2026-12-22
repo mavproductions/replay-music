@@ -160,14 +160,17 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
    * Build the website. Returns { blob, filename, files, art: { found, missing } }.
    * report/slides: what is on screen. name: what to call the person, for whoever the site is shared with
    * ("Mark's 2026, in music"); empty keeps "Your 2026". pronouns: he | she | they, said on slides that don't repeat the
-   * name. The Plex account name is never included.
+   * name. includeSuggestions: false leaves out the "Suggestions" slide, its data and its artwork (they come from the Plex
+   * library rather than the listening history, so they may mean little to the viewer). The Plex account name is never included.
    */
-  async function build({ report, slides, name = "", pronouns = "they", onProgress = () => {} }) {
+  async function build({ report, slides, name = "", pronouns = "they", includeSuggestions = true, onProgress = () => {} }) {
     const year = report.meta.year;
     const who = String(name || "").replace(/\s+/g, " ").trim().slice(0, 24);
     const pronoun = ["he", "she", "they"].includes(pronouns) ? pronouns : "they";  // used when the site doesn't say the name
 
-    const need = wantedArt(report, slides);
+    // Left out means gone: not just the slide, but its data and the artwork it would have embedded.
+    const shown = includeSuggestions ? slides : slides.filter((s) => s.id !== "next-up");
+    const need = wantedArt(report, shown);
     const art = {};
     let done = 0, missing = 0;
     await pool(need, 6, async (a) => {
@@ -182,6 +185,7 @@ ${files.map((f) => `  ${f.name}`).join("\n")}
     const data = JSON.parse(JSON.stringify(report));
     data.meta.account = { id: 0, name: "" };  // the name only lives in payload.name
     data.meta.timezone = "";
+    if (!includeSuggestions) data.recommendations = null;  // the app builds no Suggestions slide without it
 
     let index = await text("index.html");
     const swap = (from, to) => {

@@ -693,11 +693,14 @@
   }
 
   /* ---------------- export as a website ---------------- */
-  // Which pronoun the last export used, so choosing "He" once is enough. They is the default for anyone new.
-  const exportPronouns = {
-    get() { try { const v = localStorage.getItem("replayExportPronouns"); return ["he", "she", "they"].includes(v) ? v : "they"; } catch { return "they"; } },
-    set(v) { try { localStorage.setItem("replayExportPronouns", v); } catch { /* storage blocked: fine */ } },
-  };
+  // The choices the last export used, so making them once is enough. Storage can be blocked: then the defaults apply.
+  const remember = (key, fallback, allowed) => ({
+    get() { try { const v = localStorage.getItem(key); return allowed.includes(v) ? v : fallback; } catch { return fallback; } },
+    set(v) { try { localStorage.setItem(key, v); } catch { /* storage blocked: fine */ } },
+  });
+  const exportPronouns = remember("replayExportPronouns", "they", ["he", "she", "they"]);  // They is the default for anyone new
+  const exportSuggestions = remember("replayExportSuggestions", "yes", ["yes", "no"]);
+
   function openExport() {
     closeDrawer(); stopTimer();
     const d = document.createElement("div");
@@ -709,6 +712,8 @@
       <div class="form"><label>Name to show on the page (optional)<input data-export="name" maxlength="24" placeholder="e.g. Mark" autocomplete="off"></label></div>
       <div class="form"><label>When it doesn't use the name, say<select data-export="pronouns">
         ${[["he", "He / his"], ["she", "She / her"], ["they", "They / their"]].map(([v, label]) => `<option value="${v}"${v === exportPronouns.get() ? " selected" : ""}>${label}</option>`).join("")}</select></label></div>
+      ${state.report.recommendations ? `<div class="form"><label class="chk"><input type="checkbox" data-export="suggestions"${exportSuggestions.get() === "yes" ? " checked" : ""}> Include the "Suggestions" slide</label></div>
+      <p class="sm">Artists and albums from the Plex library that haven't been played yet. They come from the library rather than the listening history, so they may mean little to whoever you send it to. Unticked, the slide and its data are left out of the site.</p>` : ""}
       <p class="sm">With a name, the recap reads "Mark's ${state.year}, in music" and "Mark played…" for whoever you send it to, mixing in the pronoun so the name isn't repeated. Leave the name empty to keep "Your" and "You".</p>
       <div class="acts"><button class="btn" data-export="go">Download .zip</button><button class="btn alt" data-act="close">Close</button></div>
       <p class="sm" data-export="note" aria-live="polite" style="margin-top:10px"></p>`;
@@ -717,11 +722,13 @@
     go.focus();
     go.addEventListener("click", async () => {
       exportPronouns.set(d.querySelector('[data-export="pronouns"]').value);
+      const suggestions = d.querySelector('[data-export="suggestions"]');  // only offered when the recap has any
+      if (suggestions) exportSuggestions.set(suggestions.checked ? "yes" : "no");
       go.disabled = true; note.textContent = "Gathering artwork…";
       try {
         const out = await ReplayExport.build({
           report: state.report, slides: state.slides, name: d.querySelector('[data-export="name"]').value,
-          pronouns: d.querySelector('[data-export="pronouns"]').value,
+          pronouns: d.querySelector('[data-export="pronouns"]').value, includeSuggestions: suggestions ? suggestions.checked : true,
           onProgress: (done, total) => { note.textContent = `Gathering artwork… ${done} of ${total}`; },
         });
         const url = URL.createObjectURL(out.blob);
