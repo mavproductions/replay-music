@@ -558,6 +558,26 @@ class FlexibleAccessTests(SignInBase):
         self.assertTrue(settings.load()["merge_tracks"])
         self.assertTrue(http_call(self.base, "/api/setup", jar=owner)[1]["merge_tracks"])
 
+    def test_other_genre_setting_endpoint(self):
+        owner = self._owner_and_enable()
+        self.assertFalse(http_call(self.base, "/api/setup", jar=owner)[1]["hide_other_genre"])
+        self.assertEqual(http_call(self.base, "/api/setup/other-genre", {"hide_other_genre": "yes"}, jar=owner)[0], 400)
+        code, res = http_call(self.base, "/api/setup/other-genre", {"hide_other_genre": True}, jar=owner)
+        self.assertEqual(code, 200)
+        self.assertTrue(res["hide_other_genre"])
+        self.assertTrue(settings.load()["hide_other_genre"])
+        self.assertTrue(http_call(self.base, "/api/setup", jar=owner)[1]["hide_other_genre"])
+        self.assertFalse(settings.load()["merge_tracks"])  # the other on/off setting is untouched
+        config.HIDE_OTHER_GENRE = False  # set by an environment variable: the screen can't change it
+        try:
+            code, res = http_call(self.base, "/api/setup/other-genre", {"hide_other_genre": True}, jar=owner)
+            self.assertEqual(code, 400)
+            self.assertIn("REPLAY_HIDE_OTHER_GENRE", res["error"])
+            self.assertTrue(http_call(self.base, "/api/setup", jar=owner)[1]["hide_other_genre_locked_by_env"])
+            self.assertFalse(settings.load()["hide_other_genre"])
+        finally:
+            config.HIDE_OTHER_GENRE = None
+
     def test_invite_year_validation(self):
         owner = self._owner_and_enable()
         self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": 1999}, jar=owner)[0], 400)

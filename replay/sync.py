@@ -5,6 +5,9 @@ import time
 
 from . import analytics, config, ingest, plexapi, settings, source_api, store
 
+# Settings that change every year's figures. Changing one rebuilds all the recaps (see run_sync).
+REPORT_OPTIONS = ("merge_tracks", "hide_other_genre")
+
 log = logging.getLogger("replay.sync")
 
 _lock = threading.Lock()
@@ -76,15 +79,16 @@ def run_sync(full=False, rebuild=False):
     summary["ingest"] = ingest.ingest(rebuild=rebuild)
     # Who plays are credited to (the credit setting), or the names and details of played music, changing affects
     # every year's recap, not just years with new plays.
-    # Merging duplicate tracks also changes every year's figures, so a change to that setting rebuilds them too.
-    merge_flag = "1" if s["merge_tracks"] else "0"
+    # So do the options that change every year's figures (merging duplicate tracks, hiding "Other" genres): a change to
+    # one of them rebuilds the recaps, and what each recap was last built with is remembered.
+    options = {name: "1" if s[name] else "0" for name in REPORT_OPTIONS}
     conn = store.connect()
     try:
-        merge_changed = store.get_meta(conn, "merge_tracks_built", "0") != merge_flag
+        options_changed = any(store.get_meta(conn, f"{name}_built", "0") != flag for name, flag in options.items())
     finally:
         conn.close()
     everything = (rebuild or summary["ingest"]["attribution_changed"] or summary["ingest"]["metadata_changed"]
-                  or merge_changed)
+                  or options_changed)
     years = None if everything else set(summary["ingest"]["years_touched"])
     if everything or years:
         at("recaps", 0, "Building your recaps")
@@ -94,7 +98,8 @@ def run_sync(full=False, rebuild=False):
             conn = store.connect()
             try:
                 with conn:
-                    store.set_meta(conn, "merge_tracks_built", merge_flag)
+                    for name, flag in options.items():
+                        store.set_meta(conn, f"{name}_built", flag)
             finally:
                 conn.close()
     return summary

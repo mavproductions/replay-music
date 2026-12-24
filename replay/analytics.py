@@ -8,6 +8,7 @@ can skip them rather than show misleading numbers.
 import math
 import re
 import time
+import unicodedata
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -22,10 +23,23 @@ LONGFORM_MS = config.LONGFORM_MINUTES * 60_000
 SESSION_GAP_S = config.SESSION_GAP_MINUTES * 60
 
 
-def _split_genres(value):
+# Tags that mean "no real genre": "Other", "[Other]", "(other)", "O.T.H.E.R", "o t h e r", "OTHER", "Öther", "Others"...
+_JUNK_GENRES = {"other", "others"}
+
+
+def is_other_genre(name):
+    """Whether a genre tag is just some form of "Other": case, accents, brackets, dots, spaces and dashes are ignored."""
+    letters = re.sub(r"[\W_]+", "", unicodedata.normalize("NFKD", str(name)).casefold())
+    return letters in _JUNK_GENRES
+
+
+def _split_genres(value, hide_other=False):
+    """The genre tags in a stored value, optionally without any form of "Other" (so a play whose only tag was
+    "Other" counts as having no genre here, and the next source of genres, such as the album's, is tried)."""
     if not value:
         return []
-    return [g.strip() for g in str(value).split("|") if g.strip()]
+    tags = [g.strip() for g in str(value).split("|") if g.strip()]
+    return [g for g in tags if not is_other_genre(g)] if hide_other else tags
 
 
 def _pct(part, whole):
@@ -135,8 +149,11 @@ def build_report(conn, year, account_id):
     partial = now < end  # the current year is always "to date"
     first_history_ts = rows[0]["ts"]
     # Optional: count several releases of one song as a single track (Settings > Merge duplicate tracks).
+    opts = settings.load()
     canon = (merge_map(tracks, artists, Counter(r["track_key"] for r in rows), va_keys)
-             if settings.load()["merge_tracks"] else {})
+             if opts["merge_tracks"] else {})
+    # Optional: leave genre tags that just say "Other" out of the genre figures (Settings > Hide "Other" genre tags).
+    hide_other = opts["hide_other_genre"]
 
     def tname(k):
         return tracks[k]["title"] if k in tracks else "Unknown Track"
@@ -217,11 +234,11 @@ def build_report(conn, year, account_id):
         album_tracks[b].add(t)
 
         # genres: artist genres first (richest), then album, then track tag
-        g = _split_genres(artists[a]["genres"]) if a in artists else []
+        g = _split_genres(artists[a]["genres"], hide_other) if a in artists else []
         if not g and b in albums:
-            g = _split_genres(albums[b]["genres"])
+            g = _split_genres(albums[b]["genres"], hide_other)
         if not g and t in tracks:
-            g = _split_genres(tracks[t]["genre"])
+            g = _split_genres(tracks[t]["genre"], hide_other)
         if g:
             genre_covered += 1
             for name in g:
@@ -523,7 +540,7 @@ def build_report(conn, year, account_id):
         }
 
     # ---------- recommendations (from your own library; NOT listening statistics) ----------
-    recs = _recommendations(conn, artists, albums, tracks, rows, account_id, genres, top_artists, tname, aname)
+    recs = _recommendations(conn, artists, albums, tracks, rows, account_id, genres, top_artists, tname, aname, hide_other)
 
     # ---------- assemble ----------
     last_iso = last_play.isoformat()
@@ -568,7 +585,7 @@ def build_report(conn, year, account_id):
             "recommendations": recs, "quality": quality}
 
 
-def _recommendations(conn, artists, albums, tracks, rows, account_id, genres, top_artists, tname, aname):
+def _recommendations(conn, artists, albums, tracks, rows, account_id, genres, top_artists, tname, aname, hide_other=False):
     """Library-based suggestions. Clearly separate from the statistics above."""
     if not genres or not top_artists:
         return None
@@ -581,7 +598,7 @@ def _recommendations(conn, artists, albums, tracks, rows, account_id, genres, to
     for k, a in artists.items():
         if a["deleted"] or track_count[k] < 4 or played_artists[k] > 2:
             continue
-        g = _split_genres(a["genres"])
+        g = _split_genres(a["genres"], hide_other)
         score = sum(wanted.get(x, 0) for x in g)
         if score > 0:
             cand.append((score, track_count[k], k, [x for x in g if x in wanted]))

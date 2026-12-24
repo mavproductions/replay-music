@@ -43,6 +43,8 @@ def load():
         "owner_verified": bool(s.get("owner_verified", False)),
         "credit_mode": config.CREDIT_MODE or _saved_credit_mode(s),
         "merge_tracks": config.MERGE_TRACKS if config.MERGE_TRACKS is not None else bool(s.get("merge_tracks", False)),
+        "hide_other_genre": (config.HIDE_OTHER_GENRE if config.HIDE_OTHER_GENRE is not None
+                             else bool(s.get("hide_other_genre", False))),
     }
     if not out["source"]:
         if out["plex_url"] and out["plex_token"]:
@@ -95,6 +97,8 @@ def public():
         "credit_locked_by_env": config.CREDIT_MODE is not None,
         "merge_tracks": s["merge_tracks"],
         "merge_locked_by_env": config.MERGE_TRACKS is not None,
+        "hide_other_genre": s["hide_other_genre"],
+        "hide_other_genre_locked_by_env": config.HIDE_OTHER_GENRE is not None,
         "account_id": s["account_id"],
         "from_environment": bool(config.PLEX_URL and config.PLEX_TOKEN),
         "signin_available": s["source"] == "api",

@@ -77,16 +77,18 @@ def _credit_mode():
 CREDIT_MODE = _credit_mode()
 
 
-def _merge_tracks():
-    """True/False from REPLAY_MERGE_TRACKS, or None to use the Settings screen."""
-    v = (os.environ.get("REPLAY_MERGE_TRACKS") or "").strip().lower()
+def _on_off(name):
+    """True/False from an on/off environment variable, or None to use the Settings screen."""
+    v = (os.environ.get(name) or "").strip().lower()
     if not v:
         return None
     return v in ("1", "true", "yes", "on")
 
 
 # Count different releases of the same song (a single and its album version, "feat." credits) as one track.
-MERGE_TRACKS = _merge_tracks()
+MERGE_TRACKS = _on_off("REPLAY_MERGE_TRACKS")
+# Leave genre tags that just say "Other" (also "[Other]", "O.T.H.E.R" and the like) out of the genre figures.
+HIDE_OTHER_GENRE = _on_off("REPLAY_HIDE_OTHER_GENRE")
 # Automatic mode: a run of plays from one album counts as "listened through" when it covers at least this share
 # of the album's tracks (and, for long albums, at least 5 of them).
 LISTEN_THROUGH_SHARE = 0.6
