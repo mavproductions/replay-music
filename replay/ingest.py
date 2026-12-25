@@ -32,6 +32,9 @@ DUP_WINDOW_S = 30
 RUN_GAP_S = 3600
 # Bump when the automatic rule changes, so recaps built with the old rule are rebuilt on the next sync.
 LISTEN_RULES = 1
+# How a track's credit is matched to a library artist (see collab_key). Raise it when that changes, so everyone
+# who credits tracks to their own artists (not the album artist) gets their recaps rebuilt once.
+MATCH_RULES = 2
 # Placeholder "artists" used for compilations. Never ranked as an artist.
 VARIOUS = {
     "various artists", "various", "va", "v a", "unknown artist", "verschiedene interpreten",
@@ -50,6 +53,25 @@ def norm(text):
     text = re.sub(r"[^\w\s]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
+
+# What sits between the artists of a collaboration, however Plex or the file tags write it:
+# "A, B", "A & B", "A and B", "A x B", "A + B", "A feat. B", "A; B", "A / B", "A vs. B", "A with B".
+_COLLAB_SEPARATORS = re.compile(r"\s*(?:,|;|&|/|\+|\u00d7)\s*|\s+(?:feat\.?|ft\.?|featuring|vs\.?|with|and|x)\s+", re.I)
+
+
+def collab_key(name):
+    """The same text for the same group of artists however it is written, in any order.
+
+    "Porter Robinson, Madeon", "Porter Robinson & Madeon" and "Madeon x Porter Robinson" all give one key, so a
+    track credited one way finds the library artist (and its picture) filed the other way. A single name gives
+    just its normal form.
+    """
+    if not name:
+        return ""
+    parts = {norm(part) for part in _COLLAB_SEPARATORS.split(re.sub(r"[()\[\]{}]", " ", str(name)))}
+    parts.discard("")
+    return " | ".join(sorted(parts))
 
 
 def _clean_thumb(value):
@@ -106,11 +128,14 @@ def _upsert_library(db, ex, credit_all=False):
         alb_rows,
     )
     trk_rows = []
-    by_norm = {}
+    by_norm, by_collab = {}, {}
     for aid, a in artists.items():
         n = norm(a[1])
         if n and (n not in by_norm or artists[by_norm[n]][5]):
             by_norm[n] = aid
+        k = collab_key(a[1])
+        if k and (k not in by_collab or artists[by_collab[k]][5]):
+            by_collab[k] = aid
     for (i, parent, title, idx, genre, year, deleted, _guid) in tracks.values():
         alb = albums.get(parent)
         artist_key = f"a{alb[1]}" if alb and alb[1] in artists else None
@@ -121,8 +146,11 @@ def _upsert_library(db, ex, credit_all=False):
             real = _primary_artist(originals[i])
             n = norm(real)
             if n and n not in VARIOUS:
+                collab = collab_key(real)
                 if n in by_norm:
                     artist_key = f"a{by_norm[n]}"
+                elif collab in by_collab:  # the same duo, written another way: use the library artist and its picture
+                    artist_key = f"a{by_collab[collab]}"
                 else:
                     artist_key = f"n:{n}"
                     db.execute(
@@ -402,7 +430,9 @@ def ingest(rebuild=False):
             # Automatic mode starts from each track's own artist and then hands listen-throughs back to the album.
             artists, albums, tracks = _upsert_library(db, ex, credit_mode != "album")
             # Who plays are credited to changed since the stored recaps were built: they all need rebuilding.
-            credit_token = f"auto-v{LISTEN_RULES}" if credit_mode == "auto" else credit_mode
+            credit_token = (credit_mode if credit_mode == "album"
+                            else f"auto-v{LISTEN_RULES}-m{MATCH_RULES}" if credit_mode == "auto"
+                            else f"{credit_mode}-m{MATCH_RULES}")
             attribution_changed = store.get_meta(db, "credit_mode", "album") != credit_token
             store.set_meta(db, "credit_mode", credit_token)
             db.executemany("INSERT OR REPLACE INTO accounts VALUES (?,?)",

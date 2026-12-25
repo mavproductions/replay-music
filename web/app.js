@@ -260,15 +260,17 @@
     /* --- identity --- */
     if (I.genres && I.genres.top.length >= 3) {
       const g = I.genres.top; const max = g[0].share;
+      const shown = g.slice(0, 6);  // the rows on screen, and the figure the footnote adds up
+      const shownTotal = Math.round(shown.reduce((sum, x) => sum + x.share, 0) * 10) / 10;
       add({
         id: "genres", section: `${WHO.Sect} musical identity`, theme: "night", ms: 10000,
         html: `<p class="kicker rise">${WHO.Your} sound</p>
           <h2 class="big rise" style="--d:.1s"><span class="hl">${esc(g[0].name)}</span> ruled ${WHO.their} year.</h2>
-          <div class="list">${g.slice(0, 6).map((x, i) => `
+          <div class="list">${shown.map((x, i) => `
             <div class="rise" style="--d:${0.3 + i * 0.12}s">
               <div style="display:flex;justify-content:space-between;font-weight:800"><span>${esc(x.name)}</span><span class="num">${x.share}%</span></div>
               <div class="bar"><i style="--w:${(x.share / max) * 100};--d:${0.5 + i * 0.12}s"></i></div></div>`).join("")}</div>
-          <p class="sm rise" style="--d:1.4s;margin-top:14px">Genres come from Plex metadata and cover ${I.genres.coverage}% of ${WHO.their} plays. Nothing was added from outside sources.</p>`,
+          <p class="sm rise" style="--d:1.4s;margin-top:14px">These ${shown.length} genres make up ${shownTotal}% of the plays that have a genre tag in Plex (${I.genres.coverage}% of ${WHO.their} plays).${shownTotal < 99.5 ? " The rest is spread across smaller genres." : ""} Nothing was added from outside sources.</p>`,
       });
     }
     if (I.decades && I.decades.items.length >= 2) {

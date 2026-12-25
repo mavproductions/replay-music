@@ -13,7 +13,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, access, analytics, artwork, config, plexapi, settings, store, sync
+from . import __version__, access, analytics, artcheck, artwork, config, plexapi, settings, store, sync
 
 log = logging.getLogger("replay.server")
 KEY_RE = re.compile(r"^[^\s/\\]{1,300}$")
@@ -221,6 +221,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/auth/me": lambda: self._me(),
                     "/api/auth/pin": lambda: self._auth_pin_check(q),
                     "/api/auth/invites": lambda: self._invites_list(),
+                    "/api/artwork-check": lambda: self._artwork_check(),
                 }
                 if path in routes:
                     return routes[path]()
@@ -373,6 +374,15 @@ class Handler(BaseHTTPRequestHandler):
         self._json(st)
 
     # ---- setup ----
+    def _artwork_check(self):
+        """Artists with plays but no picture, and why (owner only: it looks across every account)."""
+        self._require_admin()
+        conn = store.connect()
+        try:
+            self._json({"artists": artcheck.artists_without_artwork(conn)})
+        finally:
+            conn.close()
+
     def _setup_state(self):
         pub = settings.public()
         out = {**pub, "access_mode": access.mode(), "require_signin": access.signin_required(),

@@ -159,7 +159,9 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
     with another album in between, or more than an hour apart, start a new run. Only albums with three or more
     different track artists are affected.
 
-  A track with several credited artists ("A; B" or "A feat. B") counts for the first. Tracks with no artist of
+  A credit such as "Porter Robinson, Madeon" is matched to a library artist however that duo is written ("Porter Robinson & Madeon",
+  "Madeon x Porter Robinson"...), so it picks up the picture you set in Plex. A track with several credited artists
+  ("A; B" or "A feat. B") counts for the first. Tracks with no artist of
   their own stay with the album's artist, and your recaps are rebuilt when you switch.
 * **Genres** come from Plex metadata only. Nothing is invented or fetched from elsewhere.
 * **"New" artists** means first played in that year within the history Plex has kept, and the app says so.
@@ -177,7 +179,7 @@ Each recap ends with a "Behind the numbers" slide showing these counts for that 
 | No years listed | The first sync may still be running. Open **Settings** to check progress. |
 | Plays missing | Plex only keeps history from when it started recording. Try **Settings → Full re-sync**. |
 | Wrong times of day | Set `TZ` and restart, then **Full re-sync**. |
-| Letter tiles instead of artwork | Plex has no artwork for that item, or the server was unreachable. It retries. |
+| Letter tiles instead of artwork | Open **Settings → Artwork check** and press **Find artists without artwork**. It lists each artist with the reason (no picture in Plex, named only on track tags with no matching library artist, or the picture couldn't be loaded) and any look-alike library artist. Plex being unreachable is retried automatically. |
 | A recap shows an old or wrong name | Correct it in Plex. The next sync (hourly, or **Settings → Sync now**) notices and rebuilds your recaps. |
 | A DJ mix or compilation is credited to the wrong artist | Pick a different option under **Settings → Credit plays on compilations and mixes to**. See [How the numbers are calculated](#how-the-numbers-are-calculated). |
 | Animations are choppy | Menu → **Effects: lite**, or add `?lite=1` to the address. |

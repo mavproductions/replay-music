@@ -237,6 +237,11 @@
         ${[[false, "Off"], [true, "On"]].map(([v, label]) => `<button data-other-genre="${v}" class="${v === !!s.hide_other_genre ? "on" : ""}" ${s.hide_other_genre_locked_by_env ? "disabled" : ""}>${label}</button>`).join("")}</div>
       <p class="sm" style="margin-top:8px">Leave genre tags that just say "Other" out of the genre figures. That includes "[Other]", "O.T.H.E.R", "others" and similar. A play whose only tag was "Other" falls back to the album's or track's genres, or counts as having no genre. Handy while you fix the tags in your files.${s.hide_other_genre_locked_by_env ? " (Set by an environment variable.)" : " Changing this rebuilds your recaps."}</p>
 
+      <p class="kicker" style="margin-top:1.6rem">Artwork check</p>
+      <p class="sm">Lists the artists you've played that show a plain letter tile instead of a picture, and why.</p>
+      <p style="margin-top:10px"><button class="btn alt" id="artcheck">Find artists without artwork</button></p>
+      <div id="artcheck-out" class="sm" aria-live="polite" style="margin-top:10px"></div>
+
       ${accounts.length ? `<p class="kicker" style="margin-top:1.6rem">Personal links</p>
       <p class="sm">For people without a Plex login of their own, like Plex Home profiles. Each link opens one account's recap on that device, for every year or just the one you pick. Revoke it any time.</p>
       <div class="list" id="invites" style="margin-top:.8rem">${invites.map((i) => `<div class="row"><div class="tx"><div class="t trunc">${esc(i.label)}</div><div class="s">${esc(i.account_name)}${i.year ? " · " + i.year + " only" : ""}${i.last_used ? " · used " + new Date(i.last_used * 1000).toLocaleDateString("en-GB") : " · not used yet"}</div></div><button class="chip" data-revoke="${i.id}">Revoke</button></div>`).join("") || `<div class="sm">No links yet.</div>`}</div>
@@ -277,6 +282,20 @@
         try { await ctx.api(url, { method: "POST", body: JSON.stringify({ [field]: want }) }); progress(root, ctx); }
         catch (e) { msg(e.message); }
       })));
+    const artBtn = root.querySelector("#artcheck");
+    if (artBtn) artBtn.onclick = async () => {
+      const out = root.querySelector("#artcheck-out");
+      artBtn.disabled = true; out.textContent = "Checking…";
+      try {
+        const { artists } = await ctx.api("/api/artwork-check");
+        out.innerHTML = artists.length
+          ? `<p>${artists.length === 1 ? "1 artist has" : `${artists.length} artists have`} no picture:</p>` + artists.map((a) =>
+              `<p style="margin:10px 0"><b>${esc(a.name)}</b> · ${a.plays.toLocaleString("en-GB")} plays<br>${esc(a.why)}` +
+              (a.similar.length ? `<br>Looks like: ${a.similar.map(esc).join("; ")}` : "") + "</p>").join("")
+          : "Every artist you've played has a picture.";
+      } catch (e) { out.textContent = e.message; }
+      artBtn.disabled = false;
+    };
     const cl = root.querySelector("#claim");
     if (cl) cl.onclick = () => ownerSignIn("Sign in as the Plex server owner to switch private recaps on.");
 

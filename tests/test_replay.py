@@ -578,6 +578,15 @@ class FlexibleAccessTests(SignInBase):
         finally:
             config.HIDE_OTHER_GENRE = None
 
+    def test_artwork_check_is_owner_only(self):
+        owner = self._owner_and_enable()
+        code, res = http_call(self.base, "/api/artwork-check", jar=owner)
+        self.assertEqual(code, 200)
+        self.assertIsInstance(res["artists"], list)
+        for item in res["artists"]:
+            self.assertTrue({"key", "name", "plays", "reason", "why", "similar"} <= set(item))
+        self.assertEqual(http_call(self.base, "/api/artwork-check")[0], 401)  # signed out
+
     def test_invite_year_validation(self):
         owner = self._owner_and_enable()
         self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 2, "year": 1999}, jar=owner)[0], 400)
