@@ -270,7 +270,7 @@
             <div class="rise" style="--d:${0.3 + i * 0.12}s">
               <div style="display:flex;justify-content:space-between;font-weight:800"><span>${esc(x.name)}</span><span class="num">${x.share}%</span></div>
               <div class="bar"><i style="--w:${(x.share / max) * 100};--d:${0.5 + i * 0.12}s"></i></div></div>`).join("")}</div>
-          <p class="sm rise" style="--d:1.4s;margin-top:14px">These ${shown.length} genres make up ${shownTotal}% of the plays that have a genre tag in Plex (${I.genres.coverage}% of ${WHO.their} plays).${shownTotal < 99.5 ? " The rest is spread across smaller genres." : ""} Nothing was added from outside sources.</p>`,
+          <p class="sm rise" style="--d:1.4s;margin-top:14px">These ${shown.length} genres make up ${shownTotal}% of the plays that have a genre tag in Plex (${I.genres.coverage}% of ${WHO.their} plays).${shownTotal < 99.5 ? " The rest is spread across smaller genres." : ""}</p>`,
       });
     }
     if (I.decades && I.decades.items.length >= 2) {
